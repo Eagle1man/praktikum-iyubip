@@ -98,4 +98,4 @@
 
 Отдельная тема: ни одна модель не гарантирует одинаково хороший русский диалог и латинскую терминологию. Решение разделяется на слои: русский диалог (LLM), терминологический глоссарий с retrieval, ASR-посткоррекция. Дообучение (QLoRA) рассматривается только после бенчмарка и решения заказчика. Подробно: [LANGUAGE_AND_TERMINOLOGY.md](LANGUAGE_AND_TERMINOLOGY.md).
 
-Связанные документы: [LANGUAGE_AND_TERMINOLOGY.md](LANGUAGE_AND_TERMINOLOGY.md), [PRINCIPLES.md](PRINCIPLES.md), [architecture.md](architecture.md), [concept.md](concept.md).
+Связанные документы: [LANGUAGE_AND_TERMINOLOGY.md](LANGUAGE_AND_TERMINOLOGY.md), [PRINCIPLES.md](PRINCIPLES.md), [architecture.md](architecture.md), [concept.md](concept.md), [INFRASTRUCTURE.md](INFRASTRUCTURE.md).

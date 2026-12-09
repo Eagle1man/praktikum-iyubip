@@ -248,6 +248,8 @@ RAG-поиск (опционально) -> EmbeddingProvider + vector store -> �
 - Contract-тесты: схемы API, валидация JSON-кейсов.
 - Mock-режим используется в CI/локально без GPU.
 
+Инфраструктурные профили развёртывания и требования к железу: [INFRASTRUCTURE.md](INFRASTRUCTURE.md).
+
 ## 10. Расширение после MVP
 
 - PostgreSQL + pgvector, RAG по локальным протоколам.
