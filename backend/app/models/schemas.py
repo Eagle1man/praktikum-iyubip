@@ -54,7 +54,7 @@ class CaseRedFlag(BaseModel):
 
 
 class CaseDetail(CaseSummary):
-    """Полная карточка кейса."""
+    """Полная карточка кейса для внутренних сервисов (движок, scoring)."""
 
     patient_card: dict[str, object]
     learning_goals: list[str]
@@ -63,6 +63,37 @@ class CaseDetail(CaseSummary):
     checklist: list[CaseChecklistItem]
     actions: list[CaseAction]
     tutor_hints: list[str]
+
+
+class PatientCardPublic(BaseModel):
+    """Публичная часть карты пациента для студенческого API.
+
+    Лишние поля исходной карты отбрасываются при валидации.
+    """
+
+    name: str
+    age: int | str
+    sex: str
+    setting: str
+    complaint: str
+    vitals_on_arrival: dict[str, str] = Field(default_factory=dict)
+
+
+class CasePublic(BaseModel):
+    """Публичная проекция кейса для студента.
+
+    Намеренно не содержит fact_sheet, checklist, tutor_hints и red_flags.
+    """
+
+    case_id: str
+    title: str
+    specialty: str
+    difficulty: str
+    duration_min: int
+    short_description: str
+    patient_card: PatientCardPublic
+    learning_goals: list[str]
+    actions: list[CaseAction]
 
 
 class SessionStartRequest(BaseModel):
@@ -107,6 +138,9 @@ class SessionState(BaseModel):
     messages: list[ChatMessage]
     actions_taken: list[SessionActionLog]
     red_flags_triggered: list[RedFlagEvent]
+    # Публичная проекция сценария: что студент может сделать и что видит на мониторе.
+    available_actions: list[CaseAction] = Field(default_factory=list)
+    vitals: dict[str, str] = Field(default_factory=dict)
 
 
 class ScoreItem(BaseModel):
@@ -131,3 +165,40 @@ class ScoreReport(BaseModel):
     draft: bool = True
     draft_notice: str = "Черновик: требует проверки преподавателем."
     generated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+
+ModelModality = Literal["text", "vision", "embedding", "asr", "tts"]
+ModelDeployment = Literal["server", "edge", "cpu", "device"]
+ModelStatus = Literal["integrated_mock", "candidate", "planned"]
+
+
+class ModelInfo(BaseModel):
+    """Запись реестра моделей: назначение, размещение и ограничения."""
+
+    id: str
+    name: str
+    vendor: str
+    modality: ModelModality
+    role: str
+    deployment: ModelDeployment
+    local: bool
+    status: ModelStatus
+    description_ru: str
+    limitations_ru: str
+    license_note: str
+    source_url: str | None = None
+
+
+class VisionResult(BaseModel):
+    """Предварительный ответ VQA по учебному изображению.
+
+    Никогда не является диагнозом: требует проверки специалистом.
+    """
+
+    provider: str
+    model: str
+    answer: str
+    provisional: bool = True
+    requires_verification: bool = True
+    disclaimer: str = "Предварительный ответ ИИ. Требует проверки специалистом."
+    limitations: list[str] = Field(default_factory=list)

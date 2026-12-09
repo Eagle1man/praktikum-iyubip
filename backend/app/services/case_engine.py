@@ -35,6 +35,12 @@ class SessionRecord:
     red_flags_triggered: list[RedFlagEvent] = field(default_factory=list)
 
     def to_state(self) -> SessionState:
+        vitals_raw = self.case.patient_card.get("vitals_on_arrival", {})
+        vitals = (
+            {str(key): str(value) for key, value in vitals_raw.items()}
+            if isinstance(vitals_raw, dict)
+            else {}
+        )
         return SessionState(
             session_id=self.session_id,
             case_id=self.case.case_id,
@@ -44,6 +50,8 @@ class SessionRecord:
             messages=list(self.messages),
             actions_taken=list(self.actions_taken),
             red_flags_triggered=list(self.red_flags_triggered),
+            available_actions=list(self.case.actions),
+            vitals=vitals,
         )
 
 

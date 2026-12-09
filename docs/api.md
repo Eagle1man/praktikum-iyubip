@@ -1,4 +1,4 @@
-# API MVP — «Практикум ИЮБиП»
+# API MVP — «ПрактикУМ»
 
 Базовый префикс: `/api`  
 Формат: JSON (`application/json; charset=utf-8`)  

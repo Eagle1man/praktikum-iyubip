@@ -4,8 +4,12 @@ import json
 from functools import lru_cache
 from pathlib import Path
 
-from app.models.schemas import CaseDetail, CaseSummary
-
+from app.models.schemas import (
+    CaseDetail,
+    CasePublic,
+    CaseSummary,
+    PatientCardPublic,
+)
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
@@ -26,11 +30,38 @@ def list_cases() -> list[CaseSummary]:
 
 
 def get_case(case_id: str) -> CaseDetail | None:
-    """Найти кейс по идентификатору."""
+    """Найти кейс по идентификатору (полная внутренняя карточка)."""
     for case in load_cases():
         if case.case_id == case_id:
             return case
     return None
+
+
+def to_public(case: CaseDetail) -> CasePublic:
+    """Спроецировать кейс в публичный DTO без скрытых полей.
+
+    fact_sheet, checklist, tutor_hints и red_flags остаются только внутри
+    сервисов (движок, scoring) и никогда не попадают в ответ студенту.
+    """
+    return CasePublic(
+        case_id=case.case_id,
+        title=case.title,
+        specialty=case.specialty,
+        difficulty=case.difficulty,
+        duration_min=case.duration_min,
+        short_description=case.short_description,
+        patient_card=PatientCardPublic.model_validate(case.patient_card),
+        learning_goals=list(case.learning_goals),
+        actions=list(case.actions),
+    )
+
+
+def get_public_case(case_id: str) -> CasePublic | None:
+    """Найти кейс и вернуть его публичную проекцию."""
+    case = get_case(case_id)
+    if case is None:
+        return None
+    return to_public(case)
 
 
 def clear_case_cache() -> None:

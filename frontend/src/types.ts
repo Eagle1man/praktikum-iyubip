@@ -1,97 +1,127 @@
-export type CaseSpecialty = "nursing" | "dentistry" | "pharmacy" | string;
+// Контракты API «ПрактикУМ», согласованные с backend (FastAPI/Pydantic).
+// Поля описаны в snake_case так, как их отдаёт сервер.
+
+export type MessageRole = "student" | "patient" | "system" | "tutor" | "examiner";
+
+export type SessionStatus = "briefing" | "active" | "debrief";
+
+export interface ChatMessage {
+  role: MessageRole;
+  content: string;
+}
 
 export interface CaseSummary {
-  id: string;
+  case_id: string;
   title: string;
-  specialty: CaseSpecialty;
-  specialty_label?: string;
-  description?: string;
-  difficulty?: string;
-  duration_minutes?: number;
+  specialty: string;
+  difficulty: string;
+  duration_min: number;
+  short_description: string;
 }
 
-export interface CaseDetail extends CaseSummary {
-  briefing?: string;
-  patient_name?: string;
-  patient_age?: number;
-  patient_complaint?: string;
-  learning_goals?: string[];
-  // Дополнительные поля карточки кейса, которые может вернуть backend.
-  [key: string]: unknown;
-}
-
-export type MessageRole = "student" | "patient" | "system" | "mentor";
-
-export interface Message {
-  id: string;
-  role: MessageRole;
-  text: string;
-  timestamp?: string;
-}
-
-export interface VitalSign {
-  name: string;
-  value: string;
-  unit?: string;
-}
-
-export interface AvailableAction {
-  id: string;
+export interface CaseAction {
+  action_id: string;
   label: string;
-  description?: string;
+  description: string;
+}
+
+export interface CasePublic extends CaseSummary {
+  patient_card: Record<string, unknown>;
+  learning_goals: string[];
+  actions: CaseAction[];
+}
+
+export interface Vitals {
+  bp?: string | number;
+  hr?: string | number;
+  rr?: string | number;
+  spo2?: string | number;
+  temperature?: string | number;
+}
+
+export interface SessionActionLog {
+  action_id: string;
+  label: string;
+  performed_at: string;
+  note?: string | null;
+}
+
+export interface RedFlagEvent {
+  flag_id: string;
+  description: string;
+  detected_at: string;
+  source: string;
 }
 
 export interface SessionState {
-  id: string;
+  session_id: string;
   case_id: string;
-  status: "active" | "completed" | "error" | string;
-  case_title?: string;
-  patient_name?: string;
-  messages: Message[];
-  vitals?: VitalSign[];
-  available_actions?: AvailableAction[];
-  events?: TimelineEvent[];
-  warning?: string;
+  status: SessionStatus;
+  started_at: string;
+  updated_at: string;
+  messages: ChatMessage[];
+  actions_taken: SessionActionLog[];
+  red_flags_triggered: RedFlagEvent[];
+  /** Публичные действия, разрешённые на текущем шаге (поле добавляет backend). */
+  available_actions?: CaseAction[];
+  /** Видимые витальные показатели (поле добавляет backend). */
+  vitals?: Vitals;
 }
-
-export type ScoreStatus = "ok" | "missed" | "critical" | "needs_review";
 
 export interface ScoreItem {
-  id: string;
   criterion: string;
-  status: ScoreStatus;
-  comment?: string;
+  max_points: number;
+  points: number;
+  passed: boolean;
+  comment: string;
+  /** Ссылка на основание в сессии, если backend её передаёт. */
   evidence?: string;
-}
-
-export interface TimelineEvent {
-  id: string;
-  time?: string;
-  label: string;
-  kind?: "action" | "message" | "system" | "critical";
-  details?: string;
 }
 
 export interface ScoreReport {
   session_id: string;
-  case_id?: string;
-  case_title?: string;
-  status: "draft" | "approved" | string;
-  summary?: string;
-  score_items: ScoreItem[];
-  timeline: TimelineEvent[];
-  warnings?: string[];
-  // Явная пометка: итог подтверждает преподаватель.
-  requires_teacher_review: boolean;
+  case_id: string;
+  total_points: number;
+  max_points: number;
+  items: ScoreItem[];
+  summary: string;
+  draft: boolean;
+  draft_notice: string;
+  generated_at: string;
+}
+
+export interface ModelInfo {
+  id: string;
+  name: string;
+  vendor: string;
+  modality: string;
+  role: string;
+  deployment: string;
+  local: boolean;
+  status: string;
+  description_ru: string;
+  limitations_ru: string;
+  license_note: string;
+  source_url: string;
+}
+
+export interface VisionResult {
+  provider: string;
+  model: string;
+  answer: string;
+  provisional: boolean;
+  requires_verification: boolean;
+  disclaimer: string;
+  limitations: string[];
 }
 
 export interface HealthStatus {
   status: string;
-  mode?: string;
-  [key: string]: unknown;
-}
-
-export interface ApiError {
-  detail?: string;
-  message?: string;
+  service: string;
+  llm_provider: string;
+  vision_provider?: string;
+  mode: string;
+  models_count?: number;
+  edition?: string;
+  clinic_enabled?: boolean;
 }

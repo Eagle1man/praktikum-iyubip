@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import cases, health, sessions
+from app.api import cases, health, models, sessions, vision
 from app.config import get_settings
 
 
@@ -20,6 +20,8 @@ def create_app() -> FastAPI:
     app.include_router(health.router, prefix="/api", tags=["health"])
     app.include_router(cases.router, prefix="/api", tags=["cases"])
     app.include_router(sessions.router, prefix="/api", tags=["sessions"])
+    app.include_router(models.router, prefix="/api", tags=["models"])
+    app.include_router(vision.router, prefix="/api", tags=["vision"])
 
     return app
 

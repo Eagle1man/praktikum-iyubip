@@ -9,9 +9,14 @@ if (!rootElement) {
   throw new Error("Не найден корневой элемент #root");
 }
 
+// BASE_URL приходит из Vite: "/" или "/praktikum-iyubip/" на GitHub Pages.
+// BrowserRouter ждёт basename без завершающего слэша (кроме корня).
+const baseUrl = import.meta.env.BASE_URL;
+const basename = baseUrl === "/" ? "/" : baseUrl.replace(/\/+$/, "");
+
 createRoot(rootElement).render(
   <StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={basename}>
       <App />
     </BrowserRouter>
   </StrictMode>,
