@@ -265,22 +265,39 @@ export function createScene(
     },
 
     projectAnchors(): ProjectedAnchor[] {
+      // Проекция зависит от актуальных матриц камеры. Первый rAF компонента может
+      // прийти раньше, чем сработает ResizeObserver/рендер, поэтому перед проекцией
+      // синхронизируем размер и матрицы явно (дёшево и идемпотентно).
+      if (canvas.clientWidth > 0 && canvas.clientHeight > 0) {
+        const nextW = Math.max(1, Math.floor(canvas.clientWidth));
+        const nextH = Math.max(1, Math.floor(canvas.clientHeight));
+        if (nextW !== size.width || nextH !== size.height) {
+          updateSize();
+        }
+      }
       const width = size.width > 0 ? size.width : Math.max(1, canvas.clientWidth);
       const height = size.height > 0 ? size.height : Math.max(1, canvas.clientHeight);
 
+      // Гарантируем свежие матрицы даже если первый render ещё не случился.
+      camera.updateMatrixWorld(true);
+      modelGroup.updateWorldMatrix(true, false);
+      camera.updateProjectionMatrix();
+      camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+
       return model.anchors.map((anchor) => {
         const worldPosition = new THREE.Vector3(anchor.position[0], anchor.position[1], anchor.position[2]);
-        // Если у группы модели появится трансформация, проецируем мировую позицию.
+        // Если в будущем у модели появится трансформация, проецируем в точке модели.
         modelGroup.localToWorld(worldPosition);
 
-        // Направление «наружу» от центра модели к точке привязки.
-        // Эвристика «обращена к камере» на практике скрывала все подписи у моделей
-        // с внутренними структурами (пульпа, каналы), поэтому оставляем только
-        // проверку «точка перед камерой». Окклюзия мешами не учитывается —
-        // это осознанное упрощение, зафиксированное в docs/ATLAS_3D.md.
         const projected = worldPosition.clone().project(camera);
-        // z в NDC: < 1 означает, что точка не за дальней плоскостью; > -1 — перед ближней.
-        const inFront = projected.z > -1 && projected.z < 1;
+        // z в NDC: < 1 впереди (не за дальней плоскостью), > -1 — перед ближней.
+        // Проверка на конечность отсекает NaN при вырожденных матрицах.
+        const inFront =
+          Number.isFinite(projected.x) &&
+          Number.isFinite(projected.y) &&
+          Number.isFinite(projected.z) &&
+          projected.z > -1 &&
+          projected.z < 1;
         const x = (projected.x * 0.5 + 0.5) * width;
         const y = (-projected.y * 0.5 + 0.5) * height;
 

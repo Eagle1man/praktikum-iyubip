@@ -191,6 +191,10 @@
   display: none;
 }
 
+.atlas-viewer3d__leader-line.is-hidden {
+  display: none;
+}
+
 .atlas-viewer3d__anchor-dot {
   position: absolute;
   width: 7px;

@@ -51,6 +51,7 @@ export function AtlasViewer3D({ model, onUnavailable }: AtlasViewer3DProps): JSX
   const [reducedMotion, setReducedMotion] = useState(false);
   const [labelLayout, setLabelLayout] = useState<LabelLayout[]>([]);
   const [anchorDots, setAnchorDots] = useState<ProjectedAnchor[]>([]);
+  const [sceneTick, setSceneTick] = useState(0);
 
   // Синхронизация ref с состоянием, чтобы rAF-цикл видел актуальный выбор
   // без пересоздания сцены.
@@ -100,6 +101,8 @@ export function AtlasViewer3D({ model, onUnavailable }: AtlasViewer3DProps): JSX
       setAutoRotate(false);
       setActiveId(null);
       activeIdRef.current = null;
+      // Сигналим rAF-циклу, что сцена готова (важно при headless/virtual-time).
+      setSceneTick((n) => n + 1);
     } catch (error) {
       // Причина отказа важна для диагностики на конкретном устройстве:
       // «нет WebGL» и «сломалась модель» требуют разных действий.
@@ -124,7 +127,7 @@ export function AtlasViewer3D({ model, onUnavailable }: AtlasViewer3DProps): JSX
     };
   }, [model, reducedMotion]);
 
-  // rAF-цикл: проецирует якоря и раскладывает DOM-подписи поверх канваса.
+  // rAF-цикл: проецирует якоря и применяет DOM-подписи без гонок.
   useEffect(() => {
     if (unavailable) return;
 
@@ -133,20 +136,60 @@ export function AtlasViewer3D({ model, onUnavailable }: AtlasViewer3DProps): JSX
       const wrap = wrapRef.current;
       if (handle && wrap) {
         const projected = handle.projectAnchors();
-        // Раскладку делаем прямо по проекции: функция layoutLabels оказалась
-        // хрупкой (возвращала пустой список), а подписей немного — наложения
-        // разводим небольшим вертикальным смещением при отрисовке.
-        const nextLayout: LabelLayout[] = projected
-          .filter((point) => point.visible)
-          .map((point) => ({ id: point.id, x: point.x, y: point.y, visible: true }));
+        const width = wrap.clientWidth;
+        const height = wrap.clientHeight;
 
-        // Обновляем состояние только при реальном изменении, чтобы не перегружать React.
+        // Видимые точки: перед камерой и с конечными экранными координатами.
+        // Грубая отсечка "обратной стороны" — только через visible из проекции
+        // (z в NDC), чтобы не скрыть всё на пограничных ракурсах.
+        const visible = projected.filter(
+          (point) =>
+            point.visible &&
+            Number.isFinite(point.x) &&
+            Number.isFinite(point.y) &&
+            point.x >= -40 &&
+            point.x <= width + 40 &&
+            point.y >= -40 &&
+            point.y <= height + 40,
+        );
+
+        // Детерминированная раскладка без наложений: сортировка по Y,
+        // минимальный вертикальный шаг 26px, затем прижатие к границам.
+        const sorted = [...visible].sort((a, b) => a.y - b.y || a.x - b.x || a.id.localeCompare(b.id));
+        const minY = 14;
+        const maxY = Math.max(minY, height - 14);
+        const step = 26;
+        const placed: LabelLayout[] = [];
+
+        let nextY = minY;
+        for (const point of sorted) {
+          const y = Math.min(maxY, Math.max(nextY, point.y));
+          // Подпись рисуется справа от якоря (+10px transform), поэтому
+          // прижимаем X, чтобы текст не уходил за правый край контейнера.
+          const maxLabelX = Math.max(0, width - 160);
+          const x = Math.max(0, Math.min(point.x, maxLabelX));
+          placed.push({ id: point.id, x, y, visible: true });
+          nextY = y + step;
+        }
+
+        // Если нижние подписи упёрлись в край, поджимаем вверх одним проходом.
+        let overflow = 0;
+        if (placed.length > 0) {
+          const last = placed[placed.length - 1];
+          overflow = Math.max(0, last.y - maxY);
+        }
+        const nextLayout: LabelLayout[] =
+          overflow > 0
+            ? placed.map((item) => ({ ...item, y: Math.max(minY, item.y - overflow) }))
+            : placed;
+
+        // Обновляем состояние только при реальном изменении, чтобы не дёргать React.
         if (!layoutsEqual(layoutRef.current, nextLayout)) {
           layoutRef.current = nextLayout;
           setLabelLayout(nextLayout);
         }
 
-        // Точки-якоря обновляем тоже по изменению (округление до пикселя).
+        // Точки-якоря обновляем тоже по изменению (округление по пикселю).
         setAnchorDots((prev) => {
           if (prev.length !== projected.length) return projected;
           for (let i = 0; i < prev.length; i += 1) {
@@ -167,14 +210,16 @@ export function AtlasViewer3D({ model, onUnavailable }: AtlasViewer3DProps): JSX
       rafRef.current = requestAnimationFrame(tick);
     };
 
-    rafRef.current = requestAnimationFrame(tick);
+    // Сразу делаем один проход, чтобы подписи появились даже если rAF
+    // задерживается (headless/virtual-time) или сцена только что создалась.
+    tick();
     return () => {
       if (rafRef.current !== null) {
         cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
     };
-  }, [unavailable, model.id]);
+  }, [unavailable, model.id, sceneTick]);
 
   const selectAnchor = useCallback((id: string | null) => {
     setActiveId(id);
@@ -356,19 +401,40 @@ export function AtlasViewer3D({ model, onUnavailable }: AtlasViewer3DProps): JSX
                 const dot = dotById.get(item.id);
                 const anchorX = dot ? dot.x : item.x;
                 const anchorY = dot ? dot.y : item.y;
+                // Линия-выноска: от точки якоря до левого края подписи.
+                // Подпись сдвинута CSS-transform на +10px, поэтому целимся в (item.x + 10, item.y).
+                const labelEdgeX = item.x + 10;
+                const labelEdgeY = item.y;
                 return (
                   <span key={`leader-${item.id}`}>
-                    <span
+                    <svg
                       aria-hidden="true"
                       className={[
-                        "atlas-viewer3d__leader",
+                        "atlas-viewer3d__leader-line",
                         isActive ? "is-active" : "",
                         !item.visible ? "is-hidden" : "",
                       ]
                         .filter(Boolean)
                         .join(" ")}
-                      style={{ left: `${anchorX}px`, top: `${anchorY}px` }}
-                    />
+                      style={{
+                        position: "absolute",
+                        left: 0,
+                        top: 0,
+                        width: "100%",
+                        height: "100%",
+                        overflow: "visible",
+                        pointerEvents: "none",
+                      }}
+                    >
+                      <line
+                        x1={anchorX}
+                        y1={anchorY}
+                        x2={labelEdgeX}
+                        y2={labelEdgeY}
+                        stroke={isActive ? "var(--primary)" : "var(--line-3)"}
+                        strokeWidth={isActive ? 1.5 : 1}
+                      />
+                    </svg>
                     <button
                       type="button"
                       className={[
