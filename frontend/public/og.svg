@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" role="img" aria-label="ПрактикУМ — учебная платформа практической подготовки">
+  <defs>
+    <style>
+      .bg { fill: #070c10; }
+      .grid line { stroke: #1a2a35; stroke-width: 1; }
+      .grid-major line { stroke: #233644; stroke-width: 1; }
+      .frame { fill: none; stroke: #2a3f4e; stroke-width: 1.5; }
+      .frame-inner { fill: none; stroke: #1a2a35; stroke-width: 1; }
+      .eyebrow { fill: #3fd9be; font-family: 'JetBrains Mono', Consolas, 'SFMono-Regular', monospace; font-size: 18px; letter-spacing: 4px; }
+      .title { fill: #e8f1f6; font-family: Inter, 'Segoe UI', Arial, sans-serif; font-size: 86px; font-weight: 700; letter-spacing: -1px; }
+      .subtitle { fill: #a9beca; font-family: Inter, 'Segoe UI', Arial, sans-serif; font-size: 30px; font-weight: 400; }
+      .meta { fill: #6f8898; font-family: Inter, 'Segoe UI', Arial, sans-serif; font-size: 22px; }
+      .meta-accent { fill: #3fd9be; font-family: 'JetBrains Mono', Consolas, 'SFMono-Regular', monospace; font-size: 18px; letter-spacing: 2px; }
+      .disclaimer { fill: #6f8898; font-family: Inter, 'Segoe UI', Arial, sans-serif; font-size: 16px; }
+      .pulse { fill: none; stroke: #3fd9be; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+      .pulse-dim { fill: none; stroke: #1e4a45; stroke-width: 1.5; stroke-linecap: round; }
+      .pulse-glow { fill: none; stroke: #3fd9be; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; opacity: 0.12; }
+      .corner { fill: none; stroke: #3fd9be; stroke-width: 1.5; }
+      .dot { fill: #3fd9be; }
+      .dot-dim { fill: #2a3f4e; }
+      .label { fill: #4a6070; font-family: 'JetBrains Mono', Consolas, 'SFMono-Regular', monospace; font-size: 12px; letter-spacing: 2px; }
+    </style>
+    <pattern id="grid-minor" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#14202a" stroke-width="1"/>
+    </pattern>
+    <pattern id="grid-major" width="200" height="200" patternUnits="userSpaceOnUse">
+      <rect width="200" height="200" fill="url(#grid-minor)"/>
+      <path d="M 200 0 L 0 0 0 200" fill="none" stroke="#1f3240" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <!-- background -->
+  <rect class="bg" x="0" y="0" width="1200" height="630"/>
+  <rect fill="url(#grid-major)" x="0" y="0" width="1200" height="630"/>
+
+  <!-- subtle radial glow behind title -->
+  <ellipse cx="420" cy="290" rx="380" ry="180" fill="#3fd9be" opacity="0.035"/>
+
+  <!-- outer frame -->
+  <rect class="frame" x="36" y="36" width="1128" height="558" rx="2"/>
+  <rect class="frame-inner" x="52" y="52" width="1096" height="526" rx="1"/>
+
+  <!-- corner marks -->
+  <path class="corner" d="M36 76 L36 36 L76 36"/>
+  <path class="corner" d="M1124 36 L1164 36 L1164 76"/>
+  <path class="corner" d="M36 554 L36 594 L76 594"/>
+  <path class="corner" d="M1124 594 L1164 594 L1164 554"/>
+
+  <!-- coordinate ticks top -->
+  <g class="label">
+    <text x="200" y="28">A</text>
+    <text x="400" y="28">B</text>
+    <text x="600" y="28">C</text>
+    <text x="800" y="28">D</text>
+    <text x="1000" y="28">E</text>
+  </g>
+  <!-- coordinate ticks left -->
+  <g class="label">
+    <text x="14" y="200">01</text>
+    <text x="14" y="360">02</text>
+    <text x="14" y="520">03</text>
+  </g>
+
+  <!-- eyebrow -->
+  <rect class="dot" x="96" y="128" width="8" height="8" rx="1"/>
+  <text class="eyebrow" x="116" y="137">IYUBIP / MEDICAL COLLEGE / EDTECH</text>
+
+  <!-- main title -->
+  <text class="title" x="96" y="240">ПрактикУМ</text>
+
+  <!-- subtitle -->
+  <text class="subtitle" x="96" y="292">учебная платформа практической подготовки</text>
+
+  <!-- meta line -->
+  <text class="meta" x="96" y="340">Локально · без облака · on-prem</text>
+
+  <!-- separator -->
+  <line x1="96" y1="380" x2="520" y2="380" stroke="#2a3f4e" stroke-width="1"/>
+  <rect class="dot" x="520" y="377" width="6" height="6" rx="1"/>
+
+  <!-- pulse / ECG line (decorative, engineering motif) -->
+  <g transform="translate(0, 0)">
+    <path class="pulse-glow" d="M96 470 L420 470 L450 470 L470 430 L490 510 L510 455 L530 470 L700 470 L730 470 L750 440 L770 500 L790 460 L810 470 L1104 470"/>
+    <path class="pulse-dim" d="M96 470 L420 470"/>
+    <path class="pulse" d="M420 470 L450 470 L470 430 L490 510 L510 455 L530 470 L700 470 L730 470 L750 440 L770 500 L790 460 L810 470 L1104 470"/>
+    <circle class="dot" cx="420" cy="470" r="3"/>
+    <circle class="dot" cx="700" cy="470" r="3"/>
+    <circle class="dot-dim" cx="1104" cy="470" r="3"/>
+  </g>
+
+  <!-- small legend under pulse -->
+  <text class="label" x="96" y="505">SIGNAL / TRAINING SESSION / LOCAL</text>
+
+  <!-- disclaimer (required) -->
+  <text class="disclaimer" x="96" y="560">Не медицинское изделие. Решение принимает преподаватель.</text>
+
+  <!-- right-side module mark -->
+  <g transform="translate(980, 140)">
+    <rect fill="none" stroke="#2a3f4e" stroke-width="1" x="0" y="0" width="124" height="124" rx="2"/>
+    <rect fill="none" stroke="#1a2a35" stroke-width="1" x="12" y="12" width="100" height="100" rx="1"/>
+    <line x1="62" y1="12" x2="62" y2="112" stroke="#1a2a35" stroke-width="1"/>
+    <line x1="12" y1="62" x2="112" y2="62" stroke="#1a2a35" stroke-width="1"/>
+    <path class="pulse" d="M22 78 L42 78 L50 78 L58 52 L66 96 L74 78 L102 78" stroke-width="2"/>
+    <text x="62" y="52" text-anchor="middle" fill="#e8f1f6" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="28" font-weight="700">ПУ</text>
+    <circle class="dot" cx="12" cy="12" r="2"/>
+    <circle class="dot" cx="112" cy="12" r="2"/>
+    <circle class="dot" cx="12" cy="112" r="2"/>
+    <circle class="dot" cx="112" cy="112" r="2"/>
+  </g>
+
+  <!-- version / status mark -->
+  <g transform="translate(1010, 520)">
+    <rect fill="none" stroke="#2a3f4e" stroke-width="1" x="0" y="0" width="94" height="30" rx="2"/>
+    <circle class="dot" cx="16" cy="15" r="3"/>
+    <text x="28" y="19" fill="#a9beca" font-family="'JetBrains Mono', Consolas, 'SFMono-Regular', monospace" font-size="12" letter-spacing="1">DEMO</text>
+  </g>
+</svg>

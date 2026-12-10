@@ -8,6 +8,8 @@ import {
   startSession,
 } from "../api/client";
 import { ErrorState, LoadingState } from "../components/AsyncState";
+import { Badge, Button, Callout, Kbd, Timeline } from "../components/ui";
+import type { TimelineItem } from "../components/ui";
 import { formatTime } from "../constants";
 import { useElapsedTime } from "../hooks/useElapsedTime";
 import type {
@@ -16,9 +18,10 @@ import type {
   SessionState,
   Vitals,
 } from "../types";
+import "./CaseSession.css";
 
 const ROLE_LABELS: Record<string, string> = {
-  student: "Вы (студент)",
+  student: "Студент",
   patient: "Пациент",
   system: "Система",
   tutor: "Наставник",
@@ -27,17 +30,31 @@ const ROLE_LABELS: Record<string, string> = {
 
 const STATUS_LABELS: Record<string, string> = {
   briefing: "Брифинг",
-  active: "Сессия активна",
-  debrief: "Сессия завершена",
+  active: "Активна",
+  debrief: "Разбор",
 };
 
-const VITAL_LABELS: Record<string, string> = {
-  bp: "АД",
-  hr: "Пульс",
-  rr: "ЧД",
-  spo2: "SpO2",
-  temperature: "Температура",
+const STATUS_TONE: Record<string, "info" | "primary" | "accent" | "muted"> = {
+  briefing: "info",
+  active: "primary",
+  debrief: "accent",
 };
+
+interface VitalDef {
+  key: keyof Vitals;
+  label: string;
+  unit: string;
+  min: number;
+  max: number;
+}
+
+const VITAL_DEFS: VitalDef[] = [
+  { key: "hr", label: "ЧСС", unit: "уд/мин", min: 40, max: 160 },
+  { key: "spo2", label: "SpO2", unit: "%", min: 80, max: 100 },
+  { key: "rr", label: "ЧД", unit: "/мин", min: 8, max: 40 },
+  { key: "temperature", label: "Темп.", unit: "°C", min: 34, max: 41 },
+  { key: "bp", label: "АД", unit: "", min: 0, max: 0 },
+];
 
 interface InitData {
   detail: CasePublic;
@@ -53,15 +70,31 @@ interface SessionEvent {
 
 function asText(value: unknown): string | null {
   if (typeof value === "string" && value.trim()) return value;
-  if (typeof value === "number") return String(value);
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
   return null;
 }
 
-function vitalsEntries(vitals?: Vitals): Array<[string, string]> {
-  if (!vitals) return [];
-  return Object.entries(vitals)
-    .filter(([, value]) => value !== undefined && value !== null && value !== "")
-    .map(([key, value]) => [VITAL_LABELS[key] ?? key, String(value)]);
+function parseNumeric(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "string") {
+    const match = value.match(/-?\d+(?:[.,]\d+)?/);
+    if (!match) return null;
+    const n = Number.parseFloat(match[0].replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+}
+
+function vitalPercent(value: unknown, def: VitalDef): number | null {
+  if (def.max <= def.min) return null;
+  const n = parseNumeric(value);
+  if (n === null) return null;
+  const pct = ((n - def.min) / (def.max - def.min)) * 100;
+  return Math.max(0, Math.min(100, pct));
+}
+
+function roleLabel(role: string): string {
+  return ROLE_LABELS[role] ?? role;
 }
 
 export default function CaseSession() {
@@ -77,16 +110,17 @@ export default function CaseSession() {
   const [sending, setSending] = useState(false);
   const [actionBusy, setActionBusy] = useState<string | null>(null);
 
-  // Кэш запуска сессии на ключ (caseId, retry): StrictMode не создаёт две сессии.
+  // Кэш инициализации (caseId, retryKey) и защита от двойного запуска в StrictMode.
   const initCacheRef = useRef<{ key: string; promise: Promise<InitData> } | null>(
     null,
   );
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const elapsed = useElapsedTime(session?.started_at);
 
   useEffect(() => {
     if (!caseId) {
-      setError("Не указан идентификатор кейса.");
+      setError("Не передан идентификатор кейса.");
       setLoading(false);
       return;
     }
@@ -161,6 +195,7 @@ export default function CaseSession() {
       const next = await sendMessage(session.session_id, text);
       setSession(next);
       setMessageText("");
+      composerRef.current?.focus();
     } catch (reason) {
       setError(
         reason instanceof Error
@@ -202,22 +237,22 @@ export default function CaseSession() {
 
   if (loading) {
     return (
-      <div className="page">
-        <LoadingState label="Загружаем кейс и запускаем сессию…" />
+      <div className="cs-page">
+        <LoadingState label="Загружаем кейс и запускаем сессию..." />
       </div>
     );
   }
 
   if (error && !session) {
     return (
-      <div className="page">
+      <div className="cs-page">
         <ErrorState
-          title="Не удалось открыть кейс"
+          title="Не удалось открыть сессию"
           message={error}
           onRetry={() => setRetryKey((key) => key + 1)}
         >
-          <Link to="/cases" className="btn btn-secondary">
-            К библиотеке кейсов
+          <Link to="/cases" className="btn btn--secondary">
+            К списку кейсов
           </Link>
         </ErrorState>
       </div>
@@ -226,8 +261,8 @@ export default function CaseSession() {
 
   if (!session) {
     return (
-      <div className="page">
-        <ErrorState title="Сессия не создана" message="Сервер вернул пустой ответ." />
+      <div className="cs-page">
+        <ErrorState title="Сессия не найдена" message="Сессия ещё не была создана." />
       </div>
     );
   }
@@ -235,256 +270,413 @@ export default function CaseSession() {
   const actions = session.available_actions ?? detail?.actions ?? [];
   const takenIds = new Set(session.actions_taken.map((item) => item.action_id));
   const isFinished = session.status === "debrief";
-  const vitalRows = vitalsEntries(session.vitals);
   const patientCard = detail?.patient_card ?? {};
+  const patientName = asText(patientCard.name);
+  const patientMeta = [
+    asText(patientCard.age) ? `Возраст: ${asText(patientCard.age)}` : null,
+    asText(patientCard.sex) ? `Пол: ${asText(patientCard.sex)}` : null,
+    asText(patientCard.setting) ? `Место: ${asText(patientCard.setting)}` : null,
+  ].filter((v): v is string => Boolean(v));
+  const complaint = asText(patientCard.complaint);
 
-  const patientFields = (
-    [
-      ["Возраст", asText(patientCard.age) ?? ""],
-      ["Пол", asText(patientCard.sex) ?? ""],
-      ["Место", asText(patientCard.setting) ?? ""],
-      ["Жалоба", asText(patientCard.complaint) ?? ""],
-    ] as Array<[string, string]>
-  ).filter(([, value]) => value !== "");
+  const vitalItems = VITAL_DEFS.map((def) => {
+    const raw = session.vitals?.[def.key];
+    if (raw === undefined || raw === null || raw === "") return null;
+    const value = String(raw);
+    const pct = vitalPercent(raw, def);
+    return { ...def, value, pct };
+  }).filter((v): v is VitalDef & { value: string; pct: number | null } => Boolean(v));
+
+  const timelineItems: TimelineItem[] = events.map((event) => ({
+    id: event.key,
+    title: event.label,
+    meta: formatTime(event.time),
+    tone: event.kind === "red_flag" ? "danger" : "primary",
+  }));
+
+  const redFlagCount = session.red_flags_triggered.length;
 
   return (
-    <div className="page">
-      <div className="page-header page-header--compact">
-        <div>
-          <p className="eyebrow">Учебная сессия</p>
-          <h1>{detail?.title ?? "Кейс"}</h1>
-          <p className="page-lead">
-            {detail?.short_description ??
-              "Общайтесь с пациентом и выполняйте действия по сценарию."}
-          </p>
-        </div>
-        <div className="header-actions">
-          <button type="button" className="btn btn-secondary" onClick={() => navigate("/cases")}>
-            К списку кейсов
-          </button>
+    <div className="cs-page">
+      <header className="cs-topbar" aria-label="Панель сессии">
+        <div className="cs-topbar__left">
           <button
             type="button"
-            className="btn btn-primary"
+            className="cs-back"
+            onClick={() => navigate("/cases")}
+            aria-label="Вернуться к списку кейсов"
+          >
+            <svg className="cs-back__icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M10 3 5 8l5 5" stroke="currentColor" strokeWidth="1.2" />
+            </svg>
+            <span className="cs-back__label">Кейсы</span>
+          </button>
+          <div className="cs-topbar__heading">
+            <p className="kicker cs-topbar__eyebrow">Учебная сессия</p>
+            <h1 className="cs-topbar__title">{detail?.title ?? "Кейс"}</h1>
+            <p className="cs-topbar__ids mono">
+              <span className="cs-topbar__id">session: {session.session_id}</span>
+              <span className="cs-topbar__sep" aria-hidden="true">/</span>
+              <span className="cs-topbar__id">case: {session.case_id}</span>
+            </p>
+          </div>
+        </div>
+
+        <div className="cs-topbar__right">
+          <div className="cs-topbar__status">
+            <span className="cs-topbar__status-label">Статус</span>
+            <Badge
+              tone={STATUS_TONE[session.status] ?? "muted"}
+              variant="soft"
+              mono
+              aria-label={`Статус сессии: ${STATUS_LABELS[session.status] ?? session.status}`}
+            >
+              {STATUS_LABELS[session.status] ?? session.status}
+            </Badge>
+          </div>
+          <div className="cs-timer" aria-label={`Время сессии: ${elapsed}`}>
+            <span className="cs-timer__label">Время</span>
+            <span className="cs-timer__value mono" aria-live="off">{elapsed}</span>
+          </div>
+          <Button
+            variant="primary"
+            size="md"
             onClick={handleFinish}
             disabled={isFinished}
+            aria-label={isFinished ? "Сессия завершена, разбор открыт" : "Завершить сессию и перейти к разбору"}
           >
-            {isFinished ? "Разбор готов" : "Завершить и получить разбор"}
-          </button>
+            {isFinished ? "Разбор открыт" : "Завершить и разбор"}
+          </Button>
         </div>
-      </div>
+      </header>
 
-      <div className="session-meta" role="status">
-        <span className={`session-status status-${session.status}`}>
-          {STATUS_LABELS[session.status] ?? session.status}
-        </span>
-        <span className="session-meta__item">Сессия: {session.session_id}</span>
-        <span className="session-meta__item">Кейс: {session.case_id}</span>
-        <span className="session-meta__item">Время: {elapsed}</span>
-      </div>
-
-      <div className="notice notice-warning">
-        <strong>Учебная симуляция.</strong> Это тренировка на синтетическом кейсе, а
-        не реальный приём. Не используйте результат как медицинское решение. Итог
-        принимает преподаватель.
-      </div>
-
-      {DEMO_MODE && (
-        <div className="notice notice-info">
-          <strong>Демо-режим.</strong> Диалог и действия обрабатываются локальными
-          фикстурами без backend. Сессии хранятся в памяти вкладки.
-        </div>
-      )}
-
-      {error && (
-        <div className="notice notice-error" role="alert">
-          {error}
-        </div>
-      )}
-
-      <div className="session-layout">
-        <section className="card chat-panel" aria-labelledby="chat-title">
-          <div className="panel-header">
-            <h2 id="chat-title">Диалог с пациентом</h2>
-            <span className="hint">{session.messages.length} сообщений</span>
-          </div>
-
-          <div className="messages" aria-live="polite">
-            {session.messages.map((message, index) => (
-              <div
-                key={`${message.role}-${index}`}
-                className={`message message-${message.role}`}
-              >
-                <div className="message__meta">
-                  <span className="message__role">
-                    {ROLE_LABELS[message.role] ?? message.role}
-                  </span>
-                </div>
-                <div className="message__text">{message.content}</div>
-              </div>
-            ))}
-            <div ref={messagesEndRef} />
-          </div>
-
-          <form className="message-form" onSubmit={handleSendMessage}>
-            <label className="sr-only" htmlFor="message-input">
-              Сообщение пациенту
-            </label>
-            <textarea
-              id="message-input"
-              className="message-input"
-              rows={3}
-              placeholder="Введите вопрос или реплику для пациента…"
-              value={messageText}
-              onChange={(event) => setMessageText(event.target.value)}
-              disabled={isFinished || sending}
-              onKeyDown={(event) => {
-                if (event.key === "Enter" && !event.shiftKey) {
-                  event.preventDefault();
-                  void submitMessage();
-                }
-              }}
-            />
-            <div className="message-form__actions">
-              <span className="hint">Enter — отправить, Shift+Enter — новая строка</span>
-              <button
-                type="submit"
-                className="btn btn-primary"
-                disabled={isFinished || sending || !messageText.trim()}
-              >
-                {sending ? "Отправка…" : "Отправить"}
-              </button>
+      <div className="cs-notices" aria-label="Уведомления">
+        <Callout tone="warning" title="Учебная симуляция">
+          Учебная симуляция, не медицинское изделие. Тренировочная среда: не является медицинской рекомендацией, диагностикой или планом лечения. Решение принимает преподаватель/клинический руководитель.
+        </Callout>
+        {DEMO_MODE && (
+          <Callout tone="info" title="Демо-режим">
+            Диалог и действия обрабатываются локальным демо-движком без backend. Поведение ограничено сценарием кейса.
+          </Callout>
+        )}
+        {error && (
+          <div className="cs-alert" role="alert">
+            <span className="cs-alert__dot" aria-hidden="true" />
+            <div className="cs-alert__body">
+              <span className="cs-alert__title">Ошибка</span>
+              <span className="cs-alert__text">{error}</span>
             </div>
-          </form>
+          </div>
+        )}
+      </div>
+
+      <div className="cs-workspace">
+        <aside className="cs-col cs-col--left" aria-label="Данные пациента и монитор">
+          <section className="cs-panel" aria-labelledby="patient-title">
+            <div className="cs-panel__head">
+              <div>
+                <p className="kicker">Пациент</p>
+                <h2 id="patient-title" className="cs-panel__title">
+                  {patientName ?? "Карточка пациента"}
+                </h2>
+              </div>
+              <span className="cs-panel__index mono" aria-hidden="true">01</span>
+            </div>
+            <div className="cs-panel__body">
+              {patientMeta.length > 0 ? (
+                <dl className="cs-meta">
+                  {patientMeta.map((line) => {
+                    const [label, ...rest] = line.split(": ");
+                    return (
+                      <div key={line} className="cs-meta__row">
+                        <dt>{label}</dt>
+                        <dd>{rest.join(": ")}</dd>
+                      </div>
+                    );
+                  })}
+                </dl>
+              ) : (
+                <p className="cs-muted">Демографические данные не указаны.</p>
+              )}
+              {complaint && (
+                <div className="cs-complaint">
+                  <span className="cs-complaint__label">Жалоба</span>
+                  <p className="cs-complaint__text">{complaint}</p>
+                </div>
+              )}
+            </div>
+          </section>
+
+          <section className="cs-panel" aria-labelledby="vitals-title">
+            <div className="cs-panel__head">
+              <div>
+                <p className="kicker">Монитор</p>
+                <h2 id="vitals-title" className="cs-panel__title">Витальные показатели</h2>
+              </div>
+              <span className="cs-panel__index mono" aria-hidden="true">02</span>
+            </div>
+            <div className="cs-panel__body">
+              {vitalItems.length === 0 ? (
+                <p className="cs-muted">
+                  Показатели пока не переданы. Они появятся, если сценарий кейса их предоставляет.
+                </p>
+              ) : (
+                <ul className="cs-vitals" aria-label="Показатели">
+                  {vitalItems.map((item) => (
+                    <li key={item.key} className="cs-vital">
+                      <div className="cs-vital__row">
+                        <span className="cs-vital__label">{item.label}</span>
+                        <span className="cs-vital__value mono">
+                          {item.value}
+                          {item.unit ? <span className="cs-vital__unit"> {item.unit}</span> : null}
+                        </span>
+                      </div>
+                      {item.pct !== null ? (
+                        <div className="cs-vital__track" aria-hidden="true">
+                          <span className="cs-vital__fill" style={{ width: `${item.pct}%` }} />
+                        </div>
+                      ) : (
+                        <div className="cs-vital__track cs-vital__track--plain" aria-hidden="true">
+                          <span className="cs-vital__pulse" />
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+
+          <section className="cs-panel" aria-labelledby="goals-title">
+            <div className="cs-panel__head">
+              <div>
+                <p className="kicker">Обучение</p>
+                <h2 id="goals-title" className="cs-panel__title">Цели сессии</h2>
+              </div>
+              <span className="cs-panel__index mono" aria-hidden="true">03</span>
+            </div>
+            <div className="cs-panel__body">
+              {detail && detail.learning_goals.length > 0 ? (
+                <ul className="cs-goals">
+                  {detail.learning_goals.map((goal, index) => (
+                    <li key={goal} className="cs-goals__item">
+                      <span className="cs-goals__num mono">{String(index + 1).padStart(2, "0")}</span>
+                      <span className="cs-goals__text">{goal}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="cs-muted">Цели обучения для этого кейса не указаны.</p>
+              )}
+            </div>
+          </section>
+
+          <section className="cs-panel cs-panel--danger" aria-labelledby="flags-title">
+            <div className="cs-panel__head">
+              <div>
+                <p className="kicker">Безопасность</p>
+                <h2 id="flags-title" className="cs-panel__title">Красные флаги</h2>
+              </div>
+              <Badge tone={redFlagCount > 0 ? "danger" : "muted"} variant={redFlagCount > 0 ? "soft" : "outline"} mono>
+                {redFlagCount}
+              </Badge>
+            </div>
+            <div className="cs-panel__body">
+              {redFlagCount === 0 ? (
+                <p className="cs-muted">Пока не зафиксированы.</p>
+              ) : (
+                <ul className="cs-flags">
+                  {session.red_flags_triggered.map((flag) => (
+                    <li key={`${flag.flag_id}-${flag.detected_at}`} className="cs-flags__item">
+                      <span className="cs-flags__marker" aria-hidden="true" />
+                      <div className="cs-flags__content">
+                        <span className="cs-flags__desc">{flag.description}</span>
+                        <span className="cs-flags__meta mono">
+                          {formatTime(flag.detected_at)} · {flag.source}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+        </aside>
+
+        <section className="cs-col cs-col--center" aria-labelledby="chat-title">
+          <div className="cs-panel cs-panel--chat">
+            <div className="cs-panel__head cs-panel__head--chat">
+              <div>
+                <p className="kicker">Диалог</p>
+                <h2 id="chat-title" className="cs-panel__title">Диалог с пациентом</h2>
+              </div>
+              <div className="cs-chat-meta">
+                <span className="cs-chat-meta__count mono">{session.messages.length} сообщ.</span>
+              </div>
+            </div>
+
+            <div className="cs-messages" aria-live="polite" aria-label="Лента сообщений" aria-relevant="additions">
+              {session.messages.length === 0 ? (
+                <div className="cs-messages__empty">
+                  <p className="cs-muted">Сообщений пока нет. Напишите вопрос пациенту.</p>
+                </div>
+              ) : (
+                session.messages.map((message, index) => {
+                  const role = message.role;
+                  const isStudent = role === "student";
+                  const isPatient = role === "patient";
+                  const side = isStudent ? "out" : isPatient ? "in" : "sys";
+                  return (
+                    <div
+                      key={`${role}-${index}`}
+                      className={`cs-msg cs-msg--${side} cs-msg--${role}`}
+                    >
+                      <div className="cs-msg__meta">
+                        <span className="cs-msg__role">{roleLabel(role)}</span>
+                        {isStudent && (
+                          <span className="cs-msg__time mono" aria-label="Время сессии">{elapsed}</span>
+                        )}
+                      </div>
+                      <div className="cs-msg__bubble">
+                        <p className="cs-msg__text">{message.content}</p>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+              <div ref={messagesEndRef} />
+            </div>
+
+            <div className="cs-composer-wrap">
+              {isFinished ? (
+                <div className="cs-finished" role="status">
+                  <div className="cs-finished__text">
+                    <span className="cs-finished__title">Сессия завершена</span>
+                    <span className="cs-finished__hint">Диалог закрыт. Откройте разбор результатов.</span>
+                  </div>
+                  <Button variant="primary" size="md" onClick={handleFinish}>
+                    Открыть разбор
+                  </Button>
+                </div>
+              ) : (
+                <form className="cs-composer" onSubmit={handleSendMessage}>
+                  <label className="sr-only" htmlFor="cs-message-input">
+                    Сообщение пациенту
+                  </label>
+                  <textarea
+                    id="cs-message-input"
+                    ref={composerRef}
+                    className="cs-composer__input"
+                    rows={3}
+                    placeholder="Введите вопрос или реплику пациенту..."
+                    value={messageText}
+                    onChange={(event) => setMessageText(event.target.value)}
+                    disabled={isFinished || sending}
+                    aria-label="Сообщение пациенту"
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" && !event.shiftKey) {
+                        event.preventDefault();
+                        void submitMessage();
+                      }
+                    }}
+                  />
+                  <div className="cs-composer__bar">
+                    <span className="cs-composer__hint">
+                      <Kbd>Enter</Kbd> отправить
+                      <span className="cs-composer__hint-sep" aria-hidden="true">·</span>
+                      <Kbd>Shift</Kbd>+<Kbd>Enter</Kbd> новая строка
+                    </span>
+                    <Button
+                      type="submit"
+                      variant="primary"
+                      size="md"
+                      loading={sending}
+                      disabled={isFinished || sending || !messageText.trim()}
+                      aria-label="Отправить сообщение"
+                    >
+                      Отправить
+                    </Button>
+                  </div>
+                </form>
+              )}
+            </div>
+          </div>
         </section>
 
-        <aside className="side-panel">
-          <section className="card" aria-labelledby="vitals-title">
-            <div className="panel-header">
-              <h2 id="vitals-title">Показатели</h2>
-              <span className="badge badge-muted">только просмотр</span>
-            </div>
-            {vitalRows.length === 0 ? (
-              <p className="muted">
-                Показатели появятся после измерения (в этом кейсе они могут не
-                оцениваться).
-              </p>
-            ) : (
-              <ul className="vitals-list">
-                {vitalRows.map(([label, value]) => (
-                  <li key={label} className="vital-item">
-                    <span className="vital-name">{label}</span>
-                    <span className="vital-value">{value}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="card" aria-labelledby="actions-title">
-            <div className="panel-header">
-              <h2 id="actions-title">Действия</h2>
-              <span className="badge badge-muted">
+        <aside className="cs-col cs-col--right" aria-label="Действия и события">
+          <section className="cs-panel" aria-labelledby="actions-title">
+            <div className="cs-panel__head">
+              <div>
+                <p className="kicker">Чек-лист</p>
+                <h2 id="actions-title" className="cs-panel__title">Действия</h2>
+              </div>
+              <Badge tone="muted" variant="outline" mono>
                 {takenIds.size}/{actions.length}
-              </span>
+              </Badge>
             </div>
-            {actions.length === 0 ? (
-              <p className="muted">Доступные действия появятся по ходу сценария.</p>
-            ) : (
-              <div className="actions-list">
-                {actions.map((action) => {
-                  const taken = takenIds.has(action.action_id);
-                  return (
-                    <button
-                      key={action.action_id}
-                      type="button"
-                      className={`action-item${taken ? " action-item--done" : ""}`}
-                      onClick={() => void handleAction(action)}
-                      disabled={isFinished || actionBusy !== null || taken}
-                    >
-                      <span className="action-item__label">
-                        {actionBusy === action.action_id
-                          ? "Выполняется…"
-                          : taken
-                            ? `✓ ${action.label}`
-                            : action.label}
-                      </span>
-                      <span className="action-item__desc">{action.description}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          <section className="card" aria-labelledby="flags-title">
-            <div className="panel-header">
-              <h2 id="flags-title">Красные флаги</h2>
-              <span className="badge badge-muted">
-                {session.red_flags_triggered.length}
-              </span>
-            </div>
-            {session.red_flags_triggered.length === 0 ? (
-              <p className="muted">Пока не зафиксированы.</p>
-            ) : (
-              <ul className="flag-list">
-                {session.red_flags_triggered.map((flag) => (
-                  <li key={`${flag.flag_id}-${flag.detected_at}`} className="flag-item">
-                    <strong>{flag.description}</strong>
-                    <span className="flag-item__meta">
-                      {formatTime(flag.detected_at)} · источник: {flag.source}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
-
-          <section className="card" aria-labelledby="events-title">
-            <div className="panel-header">
-              <h2 id="events-title">События</h2>
-              <span className="badge badge-muted">{events.length}</span>
-            </div>
-            {events.length === 0 ? (
-              <p className="muted">Действия и флаги появятся здесь.</p>
-            ) : (
-              <ol className="event-list">
-                {events.map((event) => (
-                  <li key={event.key} className={`event-item event-${event.kind}`}>
-                    <span className="event-item__time">{formatTime(event.time)}</span>
-                    <span className="event-item__label">{event.label}</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
-
-          {detail && (
-            <section className="card card-muted" aria-labelledby="about-title">
-              <div className="panel-header">
-                <h2 id="about-title">О кейсе</h2>
-              </div>
-              {patientFields.length > 0 && (
-                <dl className="meta-list">
-                  {patientFields.map(([label, value]) => (
-                    <div key={label} className="meta-row">
-                      <dt>{label}</dt>
-                      <dd>{value}</dd>
-                    </div>
-                  ))}
-                </dl>
+            <div className="cs-panel__body cs-panel__body--flush">
+              {actions.length === 0 ? (
+                <p className="cs-muted cs-muted--pad">Для этого кейса действия не заданы.</p>
+              ) : (
+                <ul className="cs-actions" aria-label="Список действий">
+                  {actions.map((action, index) => {
+                    const taken = takenIds.has(action.action_id);
+                    const busy = actionBusy === action.action_id;
+                    return (
+                      <li key={action.action_id} className="cs-actions__item">
+                        <button
+                          type="button"
+                          className={`cs-action${taken ? " is-done" : ""}${busy ? " is-busy" : ""}`}
+                          onClick={() => void handleAction(action)}
+                          disabled={isFinished || actionBusy !== null || taken}
+                          aria-pressed={taken}
+                          aria-label={`${action.label}${taken ? ", выполнено" : ""}`}
+                        >
+                          <span className="cs-action__index mono" aria-hidden="true">
+                            {String(index + 1).padStart(2, "0")}
+                          </span>
+                          <span className="cs-action__body">
+                            <span className="cs-action__label">
+                              {busy ? "Выполняется..." : action.label}
+                            </span>
+                            {action.description ? (
+                              <span className="cs-action__desc">{action.description}</span>
+                            ) : null}
+                          </span>
+                          <span className={`cs-action__mark${taken ? " is-done" : ""}`} aria-hidden="true">
+                            {taken ? (
+                              <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                                <path d="M2.5 7.5 5.5 10.5l6-7" stroke="currentColor" strokeWidth="1.2" />
+                              </svg>
+                            ) : (
+                              <span className="cs-action__mark-dot" />
+                            )}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
-              {detail.learning_goals.length > 0 && (
-                <>
-                  <h3 className="subheading">Цели обучения</h3>
-                  <ul className="hint-list">
-                    {detail.learning_goals.map((goal) => (
-                      <li key={goal}>{goal}</li>
-                    ))}
-                  </ul>
-                </>
+            </div>
+          </section>
+
+          <section className="cs-panel" aria-labelledby="events-title">
+            <div className="cs-panel__head">
+              <div>
+                <p className="kicker">Журнал</p>
+                <h2 id="events-title" className="cs-panel__title">События</h2>
+              </div>
+              <Badge tone="muted" variant="outline" mono>{events.length}</Badge>
+            </div>
+            <div className="cs-panel__body">
+              {events.length === 0 ? (
+                <p className="cs-muted">Событий пока нет. Выполните действие или дождитесь ответа системы.</p>
+              ) : (
+                <Timeline items={timelineItems} className="cs-timeline" aria-label="События сессии" />
               )}
-            </section>
-          )}
+            </div>
+          </section>
         </aside>
       </div>
     </div>

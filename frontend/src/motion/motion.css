@@ -1,0 +1,66 @@
+/* Примитивы движения. Анимации только transform/opacity, тайминги — из токенов. */
+
+.reveal {
+  opacity: 0;
+  transform: translateY(12px);
+  transition:
+    opacity var(--dur-3) var(--ease-out),
+    transform var(--dur-3) var(--ease-out);
+}
+
+.reveal--shown {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.page-transition {
+  /* Входная анимация при смене маршрута: мягкое появление + подъём на 8px. */
+  animation: page-transition-in var(--dur-3) var(--ease-out) both;
+}
+
+@keyframes page-transition-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.scroll-progress {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 2px;
+  z-index: var(--z-header, 40);
+  pointer-events: none;
+  background: transparent;
+}
+
+.scroll-progress > div {
+  height: 100%;
+  background: var(--primary, currentColor);
+  transition: width var(--dur-2) var(--ease-out);
+}
+
+/* Полное отключение движения для пользователей с prefers-reduced-motion. */
+@media (prefers-reduced-motion: reduce) {
+  .reveal,
+  .reveal--shown {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+
+  .page-transition {
+    animation: none;
+  }
+
+  .scroll-progress > div {
+    transition: none;
+  }
+}

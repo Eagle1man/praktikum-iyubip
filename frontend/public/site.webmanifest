@@ -1,0 +1,19 @@
+{
+  "name": "ПрактикУМ — учебная платформа практической подготовки",
+  "short_name": "ПрактикУМ",
+  "description": "Локальная платформа практической подготовки: учебные кейсы, интерактивный атлас и разбор решений. Не медицинское изделие. Решение принимает преподаватель.",
+  "lang": "ru",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "background_color": "#070c10",
+  "theme_color": "#070c10",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

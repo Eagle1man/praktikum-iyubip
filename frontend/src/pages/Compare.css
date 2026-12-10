@@ -1,0 +1,515 @@
+﻿/* Страница сравнения: инженерная матрица, ноль скруглений, моно-метки. */
+
+.compare-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-9);
+}
+
+/* Шапка */
+.compare-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--sp-6);
+  align-items: end;
+  padding-bottom: var(--sp-7);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.compare-hero__main {
+  max-width: 860px;
+}
+
+.compare-hero__title {
+  margin-top: var(--sp-3);
+  font-size: clamp(28px, 4.2vw, var(--fs-4xl));
+  line-height: var(--lh-tight);
+  letter-spacing: var(--ls-tight);
+  color: var(--ink-1);
+}
+
+.compare-hero__lead {
+  margin-top: var(--sp-4);
+  font-size: var(--fs-lg);
+  line-height: 1.7;
+  color: var(--ink-2);
+  max-width: 72ch;
+}
+
+.compare-hero__meta {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+  align-self: start;
+  justify-self: end;
+}
+
+.compare-hero__meta-label {
+  font: 600 var(--fs-xs) / 1 var(--font-mono);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.compare-hero__meta-label::after {
+  content: ":";
+}
+
+.compare-hero__meta-value {
+  font: 400 var(--fs-xs) / 1.4 var(--font-mono);
+  color: var(--ink-2);
+}
+
+/* Матрица: десктоп — таблица, мобайл — карточки */
+.compare-matrix-wrap {
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+}
+
+.compare-matrix {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.65;
+}
+
+.compare-matrix th,
+.compare-matrix td {
+  padding: var(--sp-4) var(--sp-4);
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line-1);
+  border-right: 1px solid var(--line-1);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.compare-matrix th:last-child,
+.compare-matrix td:last-child {
+  border-right: none;
+}
+
+.compare-matrix thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--bg-2);
+  font: 600 var(--fs-xs) / 1.3 var(--font-mono);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-3);
+  white-space: nowrap;
+  border-bottom: 1px solid var(--line-2);
+}
+
+.compare-matrix tbody tr:last-child th,
+.compare-matrix tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.compare-matrix tbody tr:hover {
+  background: rgba(255, 255, 255, 0.015);
+}
+
+/* Sticky первая колонка (десктоп) */
+.compare-matrix__col-product,
+.compare-matrix__product {
+  width: 18%;
+  min-width: 170px;
+}
+
+.compare-matrix thead th.compare-matrix__col-product {
+  left: 0;
+  z-index: 3;
+}
+
+.compare-matrix__product {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--surface-1);
+  font-weight: 500;
+}
+
+.compare-matrix tbody tr:hover .compare-matrix__product {
+  background: var(--surface-raised);
+}
+
+/* Наша строка — спокойная подсветка */
+.compare-matrix__row--ours td,
+.compare-matrix__row--ours .compare-matrix__product {
+  background: var(--primary-soft);
+}
+
+.compare-matrix__row--ours:hover td,
+.compare-matrix__row--ours:hover .compare-matrix__product {
+  background: rgba(63, 217, 190, 0.16);
+}
+
+.compare-matrix__row--ours .compare-matrix__product {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+
+.compare-matrix__product-name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  color: var(--ink-1);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.compare-matrix__ours-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  font: 600 10px / 1 var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--primary);
+  border: 1px solid rgba(63, 217, 190, 0.35);
+  background: rgba(63, 217, 190, 0.08);
+  white-space: nowrap;
+}
+
+.compare-matrix__product-note {
+  display: block;
+  margin-top: var(--sp-2);
+  font: 400 var(--fs-xs) / 1.4 var(--font-mono);
+  color: var(--ink-3);
+}
+
+.compare-matrix__footnote {
+  margin-top: var(--sp-3);
+  font-size: var(--fs-xs);
+  line-height: 1.7;
+  color: var(--ink-3);
+  max-width: 90ch;
+}
+
+/* Карточки позиционирования */
+.compare-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+
+.compare-card {
+  padding: var(--sp-5);
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+  min-width: 0;
+}
+
+.compare-card__title {
+  font-size: var(--fs-lg);
+  line-height: var(--lh-snug);
+  color: var(--ink-1);
+  margin-bottom: var(--sp-3);
+  font-weight: 600;
+}
+
+.compare-card__text {
+  font-size: var(--fs-md);
+  line-height: 1.7;
+  color: var(--ink-2);
+  margin: 0;
+}
+
+/* Где проигрываем — danger-акцент, прямые формулировки */
+.compare-lose {
+  border: 1px solid var(--line-1);
+  border-left: 3px solid var(--danger);
+  background: var(--surface-1);
+}
+
+.compare-lose__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.compare-lose__item {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-5);
+  border-bottom: 1px solid var(--line-1);
+  align-items: start;
+}
+
+.compare-lose__item:last-child {
+  border-bottom: none;
+}
+
+.compare-lose__marker {
+  width: 10px;
+  height: 10px;
+  margin-top: 6px;
+  border: 1px solid var(--danger);
+  background: var(--danger-soft);
+  flex-shrink: 0;
+}
+
+.compare-lose__title {
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--ink-1);
+  line-height: 1.4;
+  margin: 0 0 var(--sp-1);
+}
+
+.compare-lose__text {
+  font-size: var(--fs-sm);
+  line-height: 1.7;
+  color: var(--ink-2);
+  margin: 0;
+  max-width: 78ch;
+}
+
+/* Чего не заявляем */
+.compare-claims {
+  border: 1px solid var(--line-1);
+  background: var(--bg-1);
+  padding: var(--sp-5);
+}
+
+.compare-claims__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.compare-claims__item {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: start;
+  font-size: var(--fs-md);
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+
+.compare-claims__mark {
+  font-family: var(--font-mono);
+  color: var(--ink-3);
+  line-height: 1.7;
+  user-select: none;
+}
+
+/* Итог */
+.compare-outcome {
+  border: 1px solid var(--line-2);
+  background: var(--surface-1);
+}
+
+.compare-outcome__inner {
+  padding: var(--sp-7);
+  max-width: 860px;
+}
+
+.compare-outcome__title {
+  margin-top: var(--sp-3);
+  font-size: clamp(22px, 3vw, var(--fs-3xl));
+  line-height: var(--lh-tight);
+  letter-spacing: var(--ls-tight);
+  color: var(--ink-1);
+}
+
+.compare-outcome__text {
+  margin-top: var(--sp-4);
+  font-size: var(--fs-md);
+  line-height: 1.75;
+  color: var(--ink-2);
+  max-width: 72ch;
+}
+
+.compare-outcome__actions {
+  margin-top: var(--sp-6);
+  display: flex;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+/* Адаптив */
+@media (max-width: 1100px) {
+  .compare-cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 900px) {
+  .compare-hero {
+    grid-template-columns: 1fr;
+    gap: var(--sp-4);
+  }
+
+  .compare-hero__meta {
+    justify-self: start;
+  }
+}
+
+/* Мобайл: таблица превращается в карточки, не горизонтальный скролл */
+@media (max-width: 860px) {
+  .compare-matrix-wrap {
+    border: none;
+    background: transparent;
+    overflow: visible;
+  }
+
+  .compare-matrix {
+    min-width: 0;
+    border: 0;
+  }
+
+  .compare-matrix thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .compare-matrix,
+  .compare-matrix tbody,
+  .compare-matrix tr,
+  .compare-matrix th,
+  .compare-matrix td {
+    display: block;
+    width: 100%;
+  }
+
+  .compare-matrix tbody tr {
+    border: 1px solid var(--line-1);
+    background: var(--surface-1);
+    margin-bottom: var(--sp-3);
+  }
+
+  .compare-matrix tbody tr:last-child {
+    margin-bottom: 0;
+  }
+
+  .compare-matrix__product {
+    position: static;
+    width: auto;
+    min-width: 0;
+    border-right: none;
+    border-bottom: 1px solid var(--line-1);
+    padding: var(--sp-4);
+    background: var(--bg-2);
+  }
+
+  .compare-matrix tbody tr:hover .compare-matrix__product {
+    background: var(--bg-2);
+  }
+
+  .compare-matrix__row--ours {
+    border-color: rgba(63, 217, 190, 0.35);
+  }
+
+  .compare-matrix__row--ours .compare-matrix__product,
+  .compare-matrix__row--ours:hover .compare-matrix__product {
+    background: rgba(63, 217, 190, 0.1);
+    box-shadow: inset 3px 0 0 var(--primary);
+  }
+
+  .compare-matrix__row--ours td {
+    background: var(--primary-soft);
+  }
+
+  .compare-matrix td {
+    border-right: none;
+    border-bottom: 1px solid var(--line-1);
+    padding: var(--sp-3) var(--sp-4);
+    display: grid;
+    grid-template-columns: minmax(96px, 38%) minmax(0, 1fr);
+    gap: var(--sp-3);
+    align-items: start;
+  }
+
+  .compare-matrix td:last-child {
+    border-bottom: none;
+  }
+
+  .compare-matrix td::before {
+    content: attr(data-label);
+    font: 600 var(--fs-2xs) / 1.4 var(--font-mono);
+    letter-spacing: var(--ls-wide);
+    text-transform: uppercase;
+    color: var(--ink-3);
+    padding-top: 2px;
+  }
+}
+
+@media (max-width: 640px) {
+  .compare-page {
+    gap: var(--sp-8);
+  }
+
+  .compare-hero__lead {
+    font-size: var(--fs-md);
+  }
+
+  .compare-outcome__inner {
+    padding: var(--sp-5);
+  }
+
+  .compare-lose__item {
+    padding: var(--sp-4);
+  }
+
+  .compare-claims {
+    padding: var(--sp-4);
+  }
+
+  .compare-matrix td {
+    grid-template-columns: 1fr;
+    gap: var(--sp-1);
+  }
+
+  .compare-outcome__actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .compare-outcome__actions .btn {
+    width: 100%;
+  }
+}
+
+@media (max-width: 420px) {
+  .compare-hero__meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    width: 100%;
+  }
+  .compare-hero__meta-value {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .compare-card {
+    padding: var(--sp-4);
+  }
+}
+/* Тело блока «где проигрываем»: контейнер без собственных отступов,
+   нужен только min-width: 0, чтобы длинные формулировки не распирали сетку. */
+.compare-lose__body {
+  min-width: 0;
+}

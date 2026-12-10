@@ -1,0 +1,225 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Сгенерировано scripts/render_atlas.mjs. Не редактировать вручную. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1048" height="1038" viewBox="0 0 1048 1038" role="img" aria-label="Структура рецептурного бланка">
+  <defs>
+    <style>
+      text { font-family: Arial, "Segoe UI", sans-serif; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="1048" height="1038" fill="#ffffff" />
+
+  <!-- Заголовок -->
+  <text x="24" y="32" font-size="22" font-weight="700" fill="#111827">Структура рецептурного бланка</text>
+  <text x="24" y="54" font-size="13" fill="#4b5563">Учебная схема полей бланка и порядка их заполнения</text>
+  <text x="24" y="74" font-size="11" fill="#6b7280">pharmacy · Фармация · v1.0 · requires_review</text>
+  <text x="24" y="88" font-size="10" fill="#9a3412">Состав полей зависит от действующего приказа МЗ РФ. Форму бланка и правила заполнения проверяет преподаватель.</text>
+
+  <!-- Область диаграммы -->
+  <g transform="translate(24, 90)">
+    <rect x="0" y="0" width="1000" height="700" fill="#fcfcfd" stroke="#d1d5db" stroke-width="1" />
+    <g id="grid">
+    <line x1="0" y1="0" x2="0" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="40" y1="0" x2="40" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="80" y1="0" x2="80" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="120" y1="0" x2="120" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="160" y1="0" x2="160" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="200" y1="0" x2="200" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="240" y1="0" x2="240" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="280" y1="0" x2="280" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="320" y1="0" x2="320" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="360" y1="0" x2="360" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="400" y1="0" x2="400" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="440" y1="0" x2="440" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="480" y1="0" x2="480" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="520" y1="0" x2="520" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="560" y1="0" x2="560" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="600" y1="0" x2="600" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="640" y1="0" x2="640" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="680" y1="0" x2="680" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="720" y1="0" x2="720" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="760" y1="0" x2="760" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="800" y1="0" x2="800" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="840" y1="0" x2="840" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="880" y1="0" x2="880" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="920" y1="0" x2="920" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="960" y1="0" x2="960" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="1000" y1="0" x2="1000" y2="700" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="0" x2="1000" y2="0" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="40" x2="1000" y2="40" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="80" x2="1000" y2="80" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="120" x2="1000" y2="120" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="160" x2="1000" y2="160" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="200" x2="1000" y2="200" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="240" x2="1000" y2="240" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="280" x2="1000" y2="280" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="320" x2="1000" y2="320" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="360" x2="1000" y2="360" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="400" x2="1000" y2="400" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="440" x2="1000" y2="440" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="480" x2="1000" y2="480" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="520" x2="1000" y2="520" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="560" x2="1000" y2="560" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="600" x2="1000" y2="600" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="640" x2="1000" y2="640" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="680" x2="1000" y2="680" stroke="#e5e7eb" stroke-width="1" />
+    <line x1="0" y1="0" x2="0" y2="700" stroke="#d1d5db" stroke-width="1" />
+    <line x1="200" y1="0" x2="200" y2="700" stroke="#d1d5db" stroke-width="1" />
+    <line x1="400" y1="0" x2="400" y2="700" stroke="#d1d5db" stroke-width="1" />
+    <line x1="600" y1="0" x2="600" y2="700" stroke="#d1d5db" stroke-width="1" />
+    <line x1="800" y1="0" x2="800" y2="700" stroke="#d1d5db" stroke-width="1" />
+    <line x1="1000" y1="0" x2="1000" y2="700" stroke="#d1d5db" stroke-width="1" />
+    <line x1="0" y1="0" x2="1000" y2="0" stroke="#d1d5db" stroke-width="1" />
+    <line x1="0" y1="200" x2="1000" y2="200" stroke="#d1d5db" stroke-width="1" />
+    <line x1="0" y1="400" x2="1000" y2="400" stroke="#d1d5db" stroke-width="1" />
+    <line x1="0" y1="600" x2="1000" y2="600" stroke="#d1d5db" stroke-width="1" />
+    </g>
+    <!-- Слои -->
+  <g id="layer-form" data-label="Бланк">
+    <path d="M 120 70 L 880 70 L 880 630 L 120 630 Z" fill="none" fill-opacity="0" stroke="#4b5563" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 120 180 L 880 180" fill="none" fill-opacity="0" stroke="#4b5563" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 120 290 L 880 290" fill="none" fill-opacity="0" stroke="#4b5563" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 120 360 L 880 360" fill="none" fill-opacity="0" stroke="#4b5563" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 120 470 L 880 470" fill="none" fill-opacity="0" stroke="#4b5563" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 120 540 L 880 540" fill="none" fill-opacity="0" stroke="#4b5563" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 500 70 L 500 180" fill="none" fill-opacity="0" stroke="#4b5563" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 620 290 L 620 360" fill="none" fill-opacity="0" stroke="#4b5563" stroke-width="1.5" stroke-dasharray="8 5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 620 470 L 620 540" fill="none" fill-opacity="0" stroke="#4b5563" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 540 540 L 540 630" fill="none" fill-opacity="0" stroke="#4b5563" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  <g id="layer-fields" data-label="Поля">
+    <path d="M 140 90 L 480 90 L 480 160 L 140 160 Z" fill="none" fill-opacity="0" stroke="#1d4ed8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 150 150 L 470 150" fill="none" fill-opacity="0" stroke="#1d4ed8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 520 100 L 860 100 L 860 130 L 520 130 Z" fill="none" fill-opacity="0" stroke="#1d4ed8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 600 100 L 600 130" fill="none" fill-opacity="0" stroke="#1d4ed8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 720 100 L 720 130" fill="none" fill-opacity="0" stroke="#1d4ed8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 520 140 L 700 140 L 700 170 L 520 170 Z" fill="none" fill-opacity="0" stroke="#1d4ed8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 140 200 L 860 200 L 860 240 L 140 240 Z" fill="none" fill-opacity="0" stroke="#1d4ed8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 560 200 L 560 240" fill="none" fill-opacity="0" stroke="#1d4ed8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 140 250 L 860 250 L 860 280 L 140 280 Z" fill="none" fill-opacity="0" stroke="#1d4ed8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 640 250 L 640 280" fill="none" fill-opacity="0" stroke="#1d4ed8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 140 310 L 600 310 L 600 350 L 140 350 Z" fill="none" fill-opacity="0" stroke="#1d4ed8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 640 310 L 860 310 L 860 350 L 640 350 Z" fill="none" fill-opacity="0" stroke="#0e7490" stroke-width="1.5" stroke-dasharray="8 5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 160 390 L 220 390" fill="none" fill-opacity="0" stroke="#1d4ed8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 160 400 L 160 450 L 840 450" fill="none" fill-opacity="0" stroke="#1d4ed8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 160 490 L 600 490 L 600 530 L 160 530 Z" fill="none" fill-opacity="0" stroke="#1d4ed8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 640 490 L 860 490 L 860 530 L 640 530 Z" fill="none" fill-opacity="0" stroke="#1d4ed8" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  <g id="layer-signature" data-label="Подпись и печать">
+    <path d="M 560 580 L 720 580" fill="none" fill-opacity="0" stroke="#b45309" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 560 610 L 720 610" fill="none" fill-opacity="0" stroke="#b45309" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 750 560 L 850 560 L 850 620 L 750 620 Z" fill="none" fill-opacity="0" stroke="#b45309" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 770 590 L 830 590" fill="none" fill-opacity="0" stroke="#b45309" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 800 570 L 800 610" fill="none" fill-opacity="0" stroke="#b45309" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+  <g id="layer-orientation" data-label="Ориентация">
+    <path d="M 310 180 L 310 540" fill="none" fill-opacity="0" stroke="#0e7490" stroke-width="1.5" stroke-dasharray="8 5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 750 180 L 750 540" fill="none" fill-opacity="0" stroke="#0e7490" stroke-width="1.5" stroke-dasharray="8 5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 310 70 L 310 180" fill="none" fill-opacity="0" stroke="#0e7490" stroke-width="1.5" stroke-dasharray="8 5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 750 70 L 750 180" fill="none" fill-opacity="0" stroke="#0e7490" stroke-width="1.5" stroke-dasharray="8 5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 310 540 L 310 630" fill="none" fill-opacity="0" stroke="#0e7490" stroke-width="1.5" stroke-dasharray="8 5" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M 750 540 L 750 630" fill="none" fill-opacity="0" stroke="#0e7490" stroke-width="1.5" stroke-dasharray="8 5" stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+    <!-- Точки / выноски -->
+  <g id="point-stamp-org" data-label="Штамп медицинской организации">
+    <line x1="280" y1="120" x2="290" y2="98" stroke="#9ca3af" stroke-width="1" stroke-dasharray="4 3" />
+    <circle cx="280" cy="120" r="10" fill="#2563eb" fill-opacity="0.18" stroke="#1d4ed8" stroke-width="1.5" />
+    <circle cx="280" cy="120" r="3" fill="#1d4ed8" />
+    <text x="290" y="100" text-anchor="start" font-size="12" font-family="Arial, sans-serif" fill="#1f2937">Штамп</text>
+  </g>
+  <g id="point-date" data-label="Дата выписки">
+    <line x1="560" y1="110" x2="570" y2="88" stroke="#9ca3af" stroke-width="1" stroke-dasharray="4 3" />
+    <circle cx="560" cy="110" r="10" fill="#2563eb" fill-opacity="0.18" stroke="#1d4ed8" stroke-width="1.5" />
+    <circle cx="560" cy="110" r="3" fill="#1d4ed8" />
+    <text x="570" y="90" text-anchor="start" font-size="12" font-family="Arial, sans-serif" fill="#1f2937">Дата</text>
+  </g>
+  <g id="point-number" data-label="Номер рецепта">
+    <line x1="780" y1="150" x2="790" y2="128" stroke="#9ca3af" stroke-width="1" stroke-dasharray="4 3" />
+    <circle cx="780" cy="150" r="10" fill="#2563eb" fill-opacity="0.18" stroke="#1d4ed8" stroke-width="1.5" />
+    <circle cx="780" cy="150" r="3" fill="#1d4ed8" />
+    <text x="790" y="130" text-anchor="start" font-size="12" font-family="Arial, sans-serif" fill="#1f2937">Номер</text>
+  </g>
+  <g id="point-patient-name" data-label="Пациент (ФИО)">
+    <line x1="300" y1="220" x2="310" y2="198" stroke="#9ca3af" stroke-width="1" stroke-dasharray="4 3" />
+    <circle cx="300" cy="220" r="10" fill="#2563eb" fill-opacity="0.18" stroke="#1d4ed8" stroke-width="1.5" />
+    <circle cx="300" cy="220" r="3" fill="#1d4ed8" />
+    <text x="310" y="200" text-anchor="start" font-size="12" font-family="Arial, sans-serif" fill="#1f2937">ФИО</text>
+  </g>
+  <g id="point-patient-age" data-label="Возраст пациента">
+    <line x1="720" y1="260" x2="730" y2="238" stroke="#9ca3af" stroke-width="1" stroke-dasharray="4 3" />
+    <circle cx="720" cy="260" r="10" fill="#2563eb" fill-opacity="0.18" stroke="#1d4ed8" stroke-width="1.5" />
+    <circle cx="720" cy="260" r="3" fill="#1d4ed8" />
+    <text x="730" y="240" text-anchor="start" font-size="12" font-family="Arial, sans-serif" fill="#1f2937">Возраст</text>
+  </g>
+  <g id="point-doctor-name" data-label="Врач (ФИО)">
+    <line x1="300" y1="330" x2="310" y2="308" stroke="#9ca3af" stroke-width="1" stroke-dasharray="4 3" />
+    <circle cx="300" cy="330" r="10" fill="#2563eb" fill-opacity="0.18" stroke="#1d4ed8" stroke-width="1.5" />
+    <circle cx="300" cy="330" r="3" fill="#1d4ed8" />
+    <text x="310" y="310" text-anchor="start" font-size="12" font-family="Arial, sans-serif" fill="#1f2937">Врач</text>
+  </g>
+  <g id="point-benefit-category" data-label="Льготная категория">
+    <line x1="750" y1="330" x2="760" y2="308" stroke="#9ca3af" stroke-width="1" stroke-dasharray="4 3" />
+    <circle cx="750" cy="330" r="10" fill="#0891b2" fill-opacity="0.18" stroke="#0e7490" stroke-width="1.5" />
+    <circle cx="750" cy="330" r="3" fill="#0e7490" />
+    <text x="760" y="310" text-anchor="start" font-size="12" font-family="Arial, sans-serif" fill="#1f2937">Льгота</text>
+  </g>
+  <g id="point-rp" data-label="Rp: — основа рецепта">
+    <line x1="500" y1="420" x2="510" y2="398" stroke="#9ca3af" stroke-width="1" stroke-dasharray="4 3" />
+    <circle cx="500" cy="420" r="10" fill="#2563eb" fill-opacity="0.18" stroke="#1d4ed8" stroke-width="1.5" />
+    <circle cx="500" cy="420" r="3" fill="#1d4ed8" />
+    <text x="510" y="400" text-anchor="start" font-size="12" font-family="Arial, sans-serif" fill="#1f2937">Rp:</text>
+  </g>
+  <g id="point-signa" data-label="Signa: — способ применения">
+    <line x1="320" y1="500" x2="330" y2="478" stroke="#9ca3af" stroke-width="1" stroke-dasharray="4 3" />
+    <circle cx="320" cy="500" r="10" fill="#2563eb" fill-opacity="0.18" stroke="#1d4ed8" stroke-width="1.5" />
+    <circle cx="320" cy="500" r="3" fill="#1d4ed8" />
+    <text x="330" y="480" text-anchor="start" font-size="12" font-family="Arial, sans-serif" fill="#1f2937">Signa:</text>
+  </g>
+  <g id="point-quantity-validity" data-label="Количество и срок действия">
+    <line x1="750" y1="500" x2="760" y2="478" stroke="#9ca3af" stroke-width="1" stroke-dasharray="4 3" />
+    <circle cx="750" cy="500" r="10" fill="#2563eb" fill-opacity="0.18" stroke="#1d4ed8" stroke-width="1.5" />
+    <circle cx="750" cy="500" r="3" fill="#1d4ed8" />
+    <text x="760" y="480" text-anchor="start" font-size="12" font-family="Arial, sans-serif" fill="#1f2937">Срок</text>
+  </g>
+  <g id="point-doctor-signature" data-label="Подпись врача">
+    <line x1="620" y1="600" x2="630" y2="578" stroke="#9ca3af" stroke-width="1" stroke-dasharray="4 3" />
+    <circle cx="620" cy="600" r="10" fill="#d97706" fill-opacity="0.18" stroke="#b45309" stroke-width="1.5" />
+    <circle cx="620" cy="600" r="3" fill="#b45309" />
+    <text x="630" y="580" text-anchor="start" font-size="12" font-family="Arial, sans-serif" fill="#1f2937">Подпись</text>
+  </g>
+  <g id="point-seal" data-label="Печать">
+    <line x1="800" y1="580" x2="810" y2="558" stroke="#9ca3af" stroke-width="1" stroke-dasharray="4 3" />
+    <circle cx="800" cy="580" r="10" fill="#d97706" fill-opacity="0.18" stroke="#b45309" stroke-width="1.5" />
+    <circle cx="800" cy="580" r="3" fill="#b45309" />
+    <text x="810" y="560" text-anchor="start" font-size="12" font-family="Arial, sans-serif" fill="#1f2937">Печать</text>
+  </g>
+    <!-- Рамка поверх -->
+    <rect x="0" y="0" width="1000" height="700" fill="none" stroke="#9ca3af" stroke-width="1.5" />
+  </g>
+
+  <!-- Легенда -->
+  <text x="24" y="806" font-size="12" font-weight="600" fill="#374151">Легенда:</text>
+  <g transform="translate(24, 818)">
+      <rect x="0" y="-10" width="14" height="14" rx="3" fill="#6b7280" fill-opacity="0.25" stroke="#6b7280" />
+      <text x="20" y="2" font-size="12" font-family="Arial, sans-serif" fill="#374151">Контур и зоны бланка</text>
+    </g>
+  <g transform="translate(204, 818)">
+      <rect x="0" y="-10" width="14" height="14" rx="3" fill="#2563eb" fill-opacity="0.25" stroke="#2563eb" />
+      <text x="20" y="2" font-size="12" font-family="Arial, sans-serif" fill="#374151">Обязательные поля заполнения</text>
+    </g>
+  <g transform="translate(384, 818)">
+      <rect x="0" y="-10" width="14" height="14" rx="3" fill="#d97706" fill-opacity="0.25" stroke="#d97706" />
+      <text x="20" y="2" font-size="12" font-family="Arial, sans-serif" fill="#374151">Подпись и печать</text>
+    </g>
+  <g transform="translate(564, 818)">
+      <rect x="0" y="-10" width="14" height="14" rx="3" fill="#0891b2" fill-opacity="0.25" stroke="#0891b2" />
+      <text x="20" y="2" font-size="12" font-family="Arial, sans-serif" fill="#374151">Необязательная зона (зависит от категории)</text>
+    </g>
+
+  <!-- Шаги -->
+  <text x="24" y="846" font-size="12" font-weight="600" fill="#374151">Шаги:</text>
+  <text x="24" y="864" font-size="12" font-family="Arial, sans-serif" fill="#374151">1. Шапка бланка [stamp-org, date, number]</text>
+  <text x="24" y="886" font-size="12" font-family="Arial, sans-serif" fill="#374151">2. Данные пациента [patient-name, patient-age]</text>
+  <text x="24" y="908" font-size="12" font-family="Arial, sans-serif" fill="#374151">3. Основа `Rp:` [rp, doctor-name, benefit-category]</text>
+  <text x="24" y="930" font-size="12" font-family="Arial, sans-serif" fill="#374151">4. `Signa:` и количество [signa, quantity-validity]</text>
+  <text x="24" y="952" font-size="12" font-family="Arial, sans-serif" fill="#374151">5. Подпись, печать, срок действия [doctor-signature, seal, quantity-validity]</text>
+</svg>

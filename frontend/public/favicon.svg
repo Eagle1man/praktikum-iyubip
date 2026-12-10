@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="ПрактикУМ">
+  <defs>
+    <style>
+      .bg { fill: #0b1219; }
+      .frame { fill: none; stroke: #2a3f4e; stroke-width: 1.5; }
+      .pulse { fill: none; stroke: #3fd9be; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .pulse-dim { fill: none; stroke: #1e4a45; stroke-width: 1.5; stroke-linecap: round; }
+      .mark { fill: #e8f1f6; font-family: Inter, 'Segoe UI', Arial, sans-serif; font-size: 26px; font-weight: 700; letter-spacing: 1px; }
+      .accent { fill: #3fd9be; }
+    </style>
+  </defs>
+  <rect class="bg" x="1" y="1" width="62" height="62" rx="10"/>
+  <rect class="frame" x="1" y="1" width="62" height="62" rx="10"/>
+  <rect class="accent" x="14" y="14" width="3" height="3" rx="0.5"/>
+  <rect class="accent" x="47" y="14" width="3" height="3" rx="0.5"/>
+  <rect class="accent" x="14" y="47" width="3" height="3" rx="0.5"/>
+  <rect class="accent" x="47" y="47" width="3" height="3" rx="0.5"/>
+  <path class="pulse-dim" d="M10 44 L24 44"/>
+  <path class="pulse" d="M24 44 L29 44 L32 34 L35 50 L38 44 L54 44"/>
+  <text class="mark" x="32" y="36" text-anchor="middle">ПУ</text>
+</svg>

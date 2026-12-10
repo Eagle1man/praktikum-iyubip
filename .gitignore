@@ -41,3 +41,6 @@ Thumbs.db
 # Logs
 *.log
 logs/
+
+# Generated previews (артефакты работы инструментов, не исходники)
+docs/audit/_normalized_preview/

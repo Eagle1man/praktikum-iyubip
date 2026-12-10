@@ -1,0 +1,474 @@
+﻿/*
+ * print.css — печать интерфейса «ПрактикУМ».
+ * Фокус: страница разбора (/debrief). Остальные страницы печатаются как контент
+ * без интерактивных контролов. Ч/б-дружественно, без лишних зависимостей.
+ */
+
+@media print {
+  /* =========================================================
+   * 1) Глобальные настройки страницы
+   * ========================================================= */
+  @page {
+    size: A4;
+    margin: 14mm 12mm;
+  }
+
+  html,
+  body {
+    background: #fff !important; /* print override: убрать тёмный фон/сетку */
+    color: #000 !important;
+    -webkit-print-color-adjust: economy;
+    print-color-adjust: economy;
+  }
+
+  body {
+    background-image: none !important; /* decorative grid/glow */
+    min-height: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    box-shadow: none !important; /* print override: убрать тени/свечения */
+    text-shadow: none !important;
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+
+  /* Цвет/заливка только там, где нужна читаемость шкал и бейджей */
+  .meter__track,
+  .meter__fill,
+  .ring__track,
+  .ring__fill,
+  .badge,
+  .debrief-callout__marker,
+  .case-diff__bar,
+  .case-diff__bar-fill,
+  .cs-vital__fill,
+  .cs-vital__pulse,
+  .models-chip--active,
+  .explain-status,
+  .not-found__tick::before,
+  .not-found__tick::after {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Базовая типографика печати */
+  body,
+  p,
+  li,
+  dt,
+  dd,
+  td,
+  th,
+  .prose p {
+    color: #111;
+    orphans: 2;
+    widows: 2;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6,
+  .section__title,
+  .panel__title,
+  .debrief-title,
+  .debrief-criterion-card__title,
+  .explain-page__title,
+  .explain-diagram__title {
+    color: #000;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  p,
+  ul,
+  ol,
+  dl,
+  blockquote,
+  pre,
+  table,
+  figure {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  a {
+    color: #000;
+    text-decoration: underline;
+  }
+
+  /* Внешние ссылки печатаем с URL, внутренние/якоря — без шума */
+  a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 9pt;
+    font-weight: 400;
+    color: #333;
+    word-break: break-all;
+  }
+  a[href^="#"]::after,
+  a[href^="/"]::after,
+  a[href^="./"]::after,
+  a[href^="../"]::after,
+  a:not([href])::after,
+  .shell-brand::after,
+  .shell-nav__link::after,
+  .case-card-link::after,
+  .cases-list__row--link::after,
+  .not-found__nav-link::after,
+  .explain-card::after,
+  .explain-card__link::after,
+  .explain-detail__back::after,
+  .explain-detail__crumb-link::after,
+  .explain-detail__related-link::after {
+    content: none;
+  }
+
+  /* =========================================================
+   * 2) Скрытие оболочки приложения и декоративных элементов
+   * ========================================================= */
+  .shell-rail,
+  .shell-mobile-bar,
+  .shell-topbar,
+  .shell-footer,
+  .shell-banners,
+  .shell-banner,
+  .offline-banner,
+  .global-warning,
+  .shell-drawer,
+  .shell-drawer-overlay,
+  .skip-link,
+  .scroll-progress,
+  .no-print {
+    display: none !important; /* print override: скрыть UI-оболочку */
+  }
+
+  .app-shell {
+    display: block !important;
+    min-height: auto !important;
+    background: #fff !important;
+  }
+
+  .shell-main-wrap,
+  .shell-content {
+    background: #fff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    min-height: auto !important;
+    overflow: visible !important;
+  }
+
+  /* Декоративные SVG/фоновые эффекты */
+  .hero-schematic__svg .schematic-runner,
+  .hero-schematic__svg .schematic-pulse,
+  .hero-schematic__svg .schematic-ecg--pulse,
+  .not-found__grid,
+  .not-found__route {
+    display: none !important;
+  }
+
+  /* Контейнеры не должны обрезать печать */
+  .container,
+  .debrief-page,
+  .compare-page,
+  .cases-page,
+  .models-page,
+  .vision-page,
+  .landing,
+  .explain-page {
+    max-width: none !important;
+    width: auto !important;
+    overflow: visible !important;
+  }
+
+  /* =========================================================
+   * 3) Разбор (Debrief): основной сценарий печати
+   * ========================================================= */
+  .debrief-page {
+    gap: 14pt;
+    padding: 0;
+    color: #000;
+    background: #fff;
+  }
+
+  .debrief-actions,
+  .debrief-header .btn,
+  .debrief-header a.btn {
+    display: none !important;
+  }
+
+  .debrief-header {
+    border-bottom: 1px solid #000;
+    padding-bottom: 10pt;
+    gap: 10pt;
+  }
+
+  .debrief-title {
+    color: #000 !important;
+    font-size: 22pt;
+    line-height: 1.15;
+  }
+
+  .debrief-kicker {
+    color: #333 !important;
+  }
+
+  .debrief-case-title,
+  .debrief-meta,
+  .debrief-summary-text__body,
+  .debrief-comment,
+  .debrief-explain-text,
+  .debrief-ring-note,
+  .debrief-footer-note__text,
+  .debrief-evidence,
+  .debrief-evidence__label {
+    color: #222 !important;
+  }
+
+  .debrief-callout,
+  .debrief-summary__ring-card,
+  .debrief-summary__details,
+  .debrief-explain-item,
+  .debrief-criterion-card,
+  .panel,
+  .card {
+    background: #fff !important;
+    border-color: #555 !important;
+  }
+
+  .debrief-callout--warning,
+  .debrief-callout--neutral {
+    background: #fff !important;
+    border: 1px solid #555 !important;
+  }
+
+  .debrief-callout__marker {
+    background: #000 !important; /* exact включён выше */
+  }
+
+  .debrief-summary {
+    grid-template-columns: 180pt 1fr;
+    gap: 12pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .debrief-summary__ring-card,
+  .debrief-summary__details {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .debrief-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8pt;
+  }
+
+  /* Кольцо прогресса: ч/б читаемость */
+  .ring__track {
+    stroke: #cfcfcf !important;
+  }
+  .ring__fill {
+    stroke: #111 !important;
+  }
+  .ring__label,
+  .ring__center,
+  .ring__label * {
+    color: #000 !important;
+    fill: #000 !important;
+  }
+
+  /* Шкалы Meter: контур + тёмная заливка */
+  .meter__track {
+    background: #eee !important;
+    border: 1px solid #666 !important;
+  }
+  .meter__fill {
+    background: #222 !important;
+  }
+  .meter__label,
+  .meter__value,
+  .debrief-score-value {
+    color: #111 !important;
+  }
+
+  /* Бейджи: границы вместо цвета */
+  .badge {
+    background: #fff !important;
+    color: #000 !important;
+    border: 1px solid #444 !important;
+  }
+  .badge--success,
+  .badge--soft.badge--success,
+  .badge--outline.badge--success {
+    border-style: solid !important;
+  }
+  .badge--danger,
+  .badge--soft.badge--danger,
+  .badge--outline.badge--danger {
+    border-style: dashed !important; /* различение в ч/б */
+  }
+  .badge--muted,
+  .badge--neutral {
+    border-color: #666 !important;
+  }
+
+  .stat__label,
+  .stat__hint,
+  .stat__unit {
+    color: #333 !important;
+  }
+  .stat__value,
+  .stat__number {
+    color: #000 !important;
+  }
+
+  /* Таблица критериев: печатаем таблицу, карточки скрываем */
+  .debrief-table-wrap {
+    display: block !important;
+    overflow: visible !important;
+  }
+  .debrief-criteria-cards {
+    display: none !important;
+  }
+  .debrief-table {
+    width: 100%;
+    font-size: 9pt;
+    border-collapse: collapse;
+  }
+  .debrief-table thead {
+    display: table-header-group;
+  }
+  .debrief-table tfoot {
+    display: table-footer-group;
+  }
+  .debrief-table th,
+  .debrief-table td {
+    padding: 6pt 8pt;
+    border-bottom: 1px solid #666 !important;
+    color: #000 !important;
+    vertical-align: top;
+  }
+  .debrief-table thead th {
+    background: #f2f2f2 !important;
+    color: #000 !important;
+    border-bottom: 1px solid #000 !important;
+  }
+  .debrief-table tr,
+  .debrief-row {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .debrief-explain {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .debrief-explain-list {
+    grid-template-columns: 1fr;
+    gap: 8pt;
+  }
+  .debrief-explain-item {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 1px solid #666 !important;
+    background: #fff !important;
+  }
+  .debrief-explain-num {
+    color: #000 !important;
+  }
+
+  .debrief-footer-note {
+    border-top: 1px solid #666 !important;
+  }
+
+  /* =========================================================
+   * 4) Страницы, которые печатать не нужно: оставить контент,
+   *    скрыть интерактивные контролы.
+   * ========================================================= */
+  .landing .btn,
+  .landing button,
+  .landing .hero__actions,
+  .landing .cta__actions,
+  .landing .cases-cta,
+  .cases-page .btn,
+  .cases-page button,
+  .cases-page input,
+  .cases-page select,
+  .cases-page textarea,
+  .cases-page .segmented,
+  .cases-page .cases-filters,
+  .cases-page .cases-meta__reset,
+  .cases-page .cases-search,
+  .models-page .btn,
+  .models-page button,
+  .models-page input,
+  .models-page select,
+  .models-page .models-filters,
+  .models-page .models-chip,
+  .models-page .models-retry,
+  .vision-page .btn,
+  .vision-page button,
+  .vision-page input,
+  .vision-page select,
+  .vision-page textarea,
+  .vision-page .vision-dropzone,
+  .vision-page .vision-presets,
+  .vision-page .vision-actions,
+  .vision-page .vision-form__actions,
+  .compare-page .btn,
+  .compare-page button,
+  .compare-page .compare-outcome__actions,
+  .explain-index .btn,
+  .explain-index button,
+  .explain-index input,
+  .explain-index select,
+  .explain-index .explain-index__controls,
+  .explain-index .explain-filters,
+  .explain-detail .explain-toolbar,
+  .explain-detail .explain-zoom,
+  .explain-detail .explain-layer-controls,
+  .explain-detail .explain-step-controls,
+  .explain-detail .explain-point__button,
+  .not-found .btn,
+  .not-found button,
+  .not-found .not-found__actions {
+    display: none !important;
+  }
+
+  /* На страницах с фильтрами/списками оставляем основной контент читаемым */
+  .case-card,
+  .case-card-link,
+  .cases-list__row--link,
+  .model-card,
+  .compare-card,
+  .compare-lose__item,
+  .explain-card,
+  .explain-detail__related-link {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Убираем hover/transform-артефакты и декоративные подсветки */
+  .case-card-link:hover .case-card,
+  .explain-card:hover,
+  .cases-list__row--link:hover {
+    transform: none !important;
+    background: #fff !important;
+  }
+
+  /* Схема/иллюстрации: оставить статичный контент, но без тёмных фонов */
+  .hero-schematic,
+  .case-card__visual,
+  .explain-diagram__canvas,
+  .explain-canvas,
+  .explain-detail__canvas {
+    background: #fff !important;
+    border-color: #777 !important;
+  }
+}

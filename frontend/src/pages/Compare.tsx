@@ -1,200 +1,281 @@
-import { Link } from "react-router-dom";
+﻿import { Link } from "react-router-dom";
+import "./Compare.css";
 
-const COMPETITORS = [
+type MatrixRow = {
+  product: string;
+  focus: string;
+  strength: string;
+  difference: string;
+  isOurs?: boolean;
+  note?: string;
+};
+
+const MATRIX: MatrixRow[] = [
   {
-    name: "Яндекс Медицина",
-    field: "Цифровые сервисы здоровья",
-    them:
-      "Потребительские онлайн-сервисы и телемедицинские консультации; ИИ-помощники в цифровых продуктах здравоохранения.",
-    us:
-      "Учебный симулятор практических действий студента колледжа: виртуальный пациент, действия, черновик разбора.",
+    product: "Яндекс Медицина",
+    note: "med.ya.ru",
+    focus: "Цифровые сервисы и ИИ для здравоохранения",
+    strength:
+      "RAG с цитатами, медицинские калькуляторы, голосовой протокол, SaaS/On-Prem, ориентация на 152-ФЗ",
+    difference:
+      "Клинический инструмент для врачей и клиник, а не учебная симуляция практических действий студента.",
   },
   {
-    name: "SberMed AI",
-    field: "Клинический ИИ",
-    them:
-      "Клинические ИИ-сервисы для диагностики и поддержки врача в реальном контуре здравоохранения.",
-    us:
-      "Не диагностирует и не назначает лечение. Тренирует студента и готовит черновик разбора для преподавателя.",
+    product: "SberMed AI",
+    note: "sbermed.ai",
+    focus: "Клинический ИИ (лучевая диагностика, ассистенты)",
+    strength:
+      "Продукты для клиники (КТ, маммография, рентген), MDDC-интегратор, On-Prem, ISO 13485",
+    difference:
+      "Фокус на диагностике и клиническом контуре; не платформа для отработки навыков и учебного разбора кейса.",
   },
   {
-    name: "Body Interact",
-    field: "Виртуальные пациенты",
-    them:
-      "Интерактивные виртуальные пациенты для обучения с собственным контентом и коммерческой лицензией.",
-    us:
-      "Локальная установка, русский язык, содержание под Медицинский колледж ИУБИП, контроль преподавателя.",
+    product: "Body Interact",
+    focus: "Виртуальные пациенты для медобразования",
+    strength: "Готовые сценарии, интерактивность, международная практика",
+    difference:
+      "Зарубежный коммерческий продукт (английский язык, облако/десктоп); слабая привязка к российской программе колледжа.",
   },
   {
-    name: "SimX",
-    field: "Медицинская симуляция / VR",
-    them:
-      "VR- и экранные клинические сценарии для медицинского образования и командных тренировок.",
-    us:
-      "Без VR: браузерный интерфейс, текст, локальные модели и работа в классе без интернета.",
+    product: "SimX",
+    focus: "VR/экранная симуляция клинических сценариев",
+    strength: "Погружение, командные сценарии",
+    difference:
+      "Дорогая VR-инфраструктура и сложность локального развёртывания; не про учебный контур колледжа.",
   },
   {
-    name: "RUМЕДИУС",
-    field: "Медицинские тренажёры РФ",
-    them:
-      "Российские образовательные и симуляционные решения; конкретные функции требуют проверки у вендора.",
-    us:
-      "Открытое локальное ядро, прозрачная архитектура и адаптация под учебный контур колледжа.",
+    product: "Laerdal",
+    focus: "Манекены и симуляционное оборудование",
+    strength: "Физическая реалистичность, признанная школа",
+    difference:
+      "Оборудование и помещения; не ИИ-разбор диалога и документации, дорого масштабировать.",
+  },
+  {
+    product: "RUМЕДИУС",
+    focus: "Российские образовательные тренажёры",
+    strength: "Русский язык, российский контекст",
+    difference:
+      "Публичных подтверждённых данных по функциям и кейсам мало; конкретные возможности требуют проверки у вендора.",
+  },
+  {
+    product: "Osmosis",
+    focus: "Образовательный контент (видео, карточки)",
+    strength: "Качественный контент, удобство повторения",
+    difference:
+      "Пассивное обучение: нет сессии с пациентом, действий и оценки по чек-листу.",
+  },
+  {
+    product: "ПрактикУМ",
+    isOurs: true,
+    focus: "Учебный симулятор практики для медколледжа",
+    strength:
+      "Локально/офлайн, русский UI, привязка к программе колледжа, преподаватель в контуре (human-in-the-loop)",
+    difference:
+      "Учебный контур: кейс → действия → черновик разбора. Синтетические данные, без диагностики и назначений.",
   },
 ];
 
-const CRITERIA = [
+const POSITIONING = [
   {
-    criterion: "Где работают данные",
-    them: "Чаще облачные сервисы или подписка",
-    us: "On-prem: локальный сервер или ноутбуки, без внешних AI API",
+    title: "Локально и офлайн",
+    text: "Работает на ноутбуке или локальном сервере внутри колледжа. Внешние AI API не требуются; данные учебных сессий не уходят в облако. Это ограничение по развёртыванию, а не claim о качестве модели.",
   },
   {
-    criterion: "Работа без интернета",
-    them: "Обычно требует подключения",
-    us: "Да, офлайн-класс на локальных моделях",
+    title: "Экспертиза ИУБИП",
+    text: "Кейсы и чек-листы предполагают разработку вместе с методистами и практикующими специалистами колледжа, под конкретную программу и площадки практики. Это ориентир, а не уже завершённая экспертиза.",
   },
   {
-    criterion: "Назначение",
-    them: "Клиническая помощь, диагностика или общее медобразование",
-    us: "Только учебный Campus MVP для колледжа ИУБИП",
+    title: "Поддержка в Ростове-на-Дону",
+    text: "Команда и заказчик находятся в одном городе: проще согласовывать пилот, собирать обратную связь и поддерживать установку на месте. Не означает промышленную поддержку 24/7.",
+  },
+];
+
+const WE_LOSE = [
+  {
+    title: "Нет собственной библиотеки сценариев",
+    text: "У продуктов вроде Body Interact — сотни готовых сценариев. У ПрактикУМ сейчас 3 учебных кейса-каркаса; полноценная библиотека требует методической работы.",
   },
   {
-    criterion: "Кто принимает итоговое решение",
-    them: "Врач, сервис или экзаменационная комиссия",
-    us: "Преподаватель: ИИ готовит черновик разбора",
+    title: "Нет клинической валидации",
+    text: "Кейсы и оценки не проходили клиническую экспертизу и не подтверждены исследованиями. Перед учебным использованием нужен пилот и ревью специалистов.",
   },
   {
-    criterion: "Данные",
-    them: "Зависит от продукта: бывают реальные пациентские данные",
-    us: "Только синтетические учебные данные",
+    title: "Реальные AI-модели ещё не подключены",
+    text: "В текущем контуре ответы и разбор формируются детерминированным mock-движком. Интеграция локальных моделей (Ollama/llama.cpp и др.) запланирована, но не завершена.",
   },
   {
-    criterion: "Русский язык",
-    them: "Различается: от русскоязычных сервисов до англоязычных симуляторов",
-    us: "Русский UI; качество русских ответов моделей проверяется отдельно",
+    title: "Нет промышленной эксплуатации и поддержки 24/7",
+    text: "Нет LMS/SSO, мониторинга, SLA и выделенной службы поддержки. Это учебный MVP, а не промышленная платформа.",
   },
-  {
-    criterion: "Контроль и развёртывание",
-    them: "Проприетарные платформы с лицензиями",
-    us: "Локальное ядро под контролем колледжа, конфигурация через .env",
-  },
+];
+
+const WE_DO_NOT_CLAIM = [
+  "Не медицинское изделие и не система поддержки принятия врачебных решений.",
+  "Не ставит диагнозы и не назначает лечение; не используется для реальных пациентов.",
+  "Не заменяет преподавателя: итоговую оценку и решение принимает человек.",
+  "Не заявляем превосходство в клинической диагностике, радиологии или назначениях — это другая задача и другой класс продуктов.",
 ];
 
 export default function Compare() {
   return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <p className="eyebrow">Позиционирование</p>
-          <h1>Сравнение с конкурентами</h1>
-          <p className="page-lead">
-            «ПрактикУМ» — не замена врачу и не диагностический сервис. Это учебная
-            платформа для практической подготовки в колледже: локально, по-русски,
-            с преподавателем в контуре решения.
+    <div className="page compare-page">
+      <header className="compare-hero">
+        <div className="compare-hero__main">
+          <p className="kicker">ПОЗИЦИОНИРОВАНИЕ</p>
+          <h1 className="compare-hero__title">Сравнение с другими решениями</h1>
+          <p className="compare-hero__lead">
+            Мы не заявляем превосходство в диагностике или клинических задачах.
+            Ниже — сравнение по фокусу и условиям применения: для какой задачи
+            какой инструмент подходит.
           </p>
         </div>
-        <div className="header-actions">
-          <Link to="/cases" className="btn btn-primary">
-            Открыть демо
-          </Link>
+        <div className="compare-hero__meta" aria-label="Источник данных">
+          <span className="compare-hero__meta-label">данные</span>
+          <span className="compare-hero__meta-value">
+            публичные описания продуктов
+          </span>
         </div>
-      </div>
+      </header>
 
-      <div className="notice notice-info">
-        <strong>Честное замечание.</strong> Сравнение носит учебно-демонстрационный
-        характер и основано на публичных описаниях продуктов. У конкурентов другие
-        задачи и сильные стороны; конкретные функции и цены нужно проверять у
-        вендоров. Мы не утверждаем, что кто-то «хуже».
-      </div>
-
-      <section className="section" aria-labelledby="who-title">
+      <section className="section" aria-labelledby="matrix-title">
         <div className="section__header">
-          <h2 id="who-title">Кто есть на рынке</h2>
+          <p className="kicker">Матрица</p>
+          <h2 id="matrix-title">Фокус и условия применения</h2>
+          <p className="section__lead">
+            Строки — продукты из публичного обзора. Колонка «Где мы отличаемся»
+            описывает разницу задачи, а не оценку качества.
+          </p>
         </div>
-        <div className="table-wrapper">
-          <table className="compare-table">
+
+        <div className="compare-matrix-wrap">
+          <table className="compare-matrix">
             <caption className="sr-only">
-              Сравнение ПрактикУМ с продуктами рынка
+              Сравнение ПрактикУМ с другими решениями по фокусу, сильной стороне
+              и отличиям
             </caption>
             <thead>
               <tr>
-                <th scope="col">Продукт</th>
-                <th scope="col">Их подход</th>
-                <th scope="col">ПрактикУМ</th>
+                <th scope="col" className="compare-matrix__col-product">
+                  Продукт
+                </th>
+                <th scope="col">Фокус</th>
+                <th scope="col">Сильная сторона</th>
+                <th scope="col">Где мы отличаемся</th>
               </tr>
             </thead>
             <tbody>
-              {COMPETITORS.map((row) => (
-                <tr key={row.name}>
-                  <th scope="row">
-                    <span className="compare-name">{row.name}</span>
-                    <span className="compare-field">{row.field}</span>
+              {MATRIX.map((row) => (
+                <tr
+                  key={row.product}
+                  className={row.isOurs ? "compare-matrix__row--ours" : undefined}
+                >
+                  <th scope="row" className="compare-matrix__product" data-label="Продукт">
+                    <span className="compare-matrix__product-name">
+                      {row.product}
+                      {row.isOurs ? (
+                        <span className="compare-matrix__ours-tag">это мы</span>
+                      ) : null}
+                    </span>
+                    {row.note ? (
+                      <span className="compare-matrix__product-note">{row.note}</span>
+                    ) : null}
                   </th>
-                  <td>{row.them}</td>
-                  <td>{row.us}</td>
+                  <td data-label="Фокус">{row.focus}</td>
+                  <td data-label="Сильная сторона">{row.strength}</td>
+                  <td data-label="Где мы отличаемся">{row.difference}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <p className="compare-matrix__footnote">
+          Источники: публичные страницы продуктов и обзор{" "}
+          <span className="mono">docs/COMPETITORS.md</span>. Данные могут
+          меняться; перед внешним использованием требуется проверка.
+        </p>
       </section>
 
-      <section className="section" aria-labelledby="criteria-title">
+      <section className="section" aria-labelledby="positioning-title">
         <div className="section__header">
-          <h2 id="criteria-title">По каким критериям сравниваем</h2>
+          <p className="kicker">Позиционирование</p>
+          <h2 id="positioning-title">Наше позиционирование</h2>
           <p className="section__lead">
-            «Они» здесь — обобщение по рынку, а не конкретный вендор.
+            Не масштаб и не «лучше всех», а конкретный фокус: учебная практика в
+            контуре колледжа.
           </p>
         </div>
-        <div className="table-wrapper">
-          <table className="compare-table">
-            <thead>
-              <tr>
-                <th scope="col">Критерий</th>
-                <th scope="col">Они</th>
-                <th scope="col">Мы</th>
-              </tr>
-            </thead>
-            <tbody>
-              {CRITERIA.map((row) => (
-                <tr key={row.criterion}>
-                  <th scope="row">{row.criterion}</th>
-                  <td>{row.them}</td>
-                  <td className="compare-us">{row.us}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="compare-cards">
+          {POSITIONING.map((item) => (
+            <article key={item.title} className="compare-card">
+              <h3 className="compare-card__title">{item.title}</h3>
+              <p className="compare-card__text">{item.text}</p>
+            </article>
+          ))}
         </div>
       </section>
 
-      <section className="section" aria-labelledby="why-title">
+      <section className="section" aria-labelledby="lose-title">
         <div className="section__header">
-          <h2 id="why-title">Почему это имеет значение для колледжа</h2>
+          <p className="kicker">Ограничения</p>
+          <h2 id="lose-title">Где мы честно проигрываем</h2>
+          <p className="section__lead">
+            Эти пункты — не оправдания, а границы текущего состояния проекта.
+          </p>
         </div>
-        <div className="grid grid-3">
-          <article className="card">
-            <h3>Данные под контролем</h3>
-            <p>
-              Учебные диалоги не уходят в облако, а модели работают на своём
-              оборудовании.
-            </p>
-          </article>
-          <article className="card">
-            <h3>Фокус на практике</h3>
-            <p>
-              Не чат «обо всём», а кейс с пациентом, действиями и разбором по
-              критериям.
-            </p>
-          </article>
-          <article className="card">
-            <h3>Человек решает</h3>
-            <p>
-              ИИ готовит черновик; преподаватель проверяет, корректирует и
-              утверждает.
-            </p>
-          </article>
+        <div className="compare-lose">
+          <ul className="compare-lose__list">
+            {WE_LOSE.map((item) => (
+              <li key={item.title} className="compare-lose__item">
+                <span className="compare-lose__marker" aria-hidden="true" />
+                <div className="compare-lose__body">
+                  <p className="compare-lose__title">{item.title}</p>
+                  <p className="compare-lose__text">{item.text}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section className="section" aria-labelledby="no-claim-title">
+        <div className="section__header">
+          <p className="kicker">Границы</p>
+          <h2 id="no-claim-title">Чего мы не заявляем</h2>
+        </div>
+        <div className="compare-claims">
+          <ul className="compare-claims__list">
+            {WE_DO_NOT_CLAIM.map((item) => (
+              <li key={item} className="compare-claims__item">
+                <span className="compare-claims__mark" aria-hidden="true">
+                  —
+                </span>
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      <section className="compare-outcome" aria-labelledby="outcome-title">
+        <div className="compare-outcome__inner">
+          <p className="kicker">Итог</p>
+          <h2 id="outcome-title" className="compare-outcome__title">
+            Выбор — не «кто лучше», а «для какой задачи».
+          </h2>
+          <p className="compare-outcome__text">
+            Если нужна клиническая диагностика, лучевая ИИ-система или VR-центр —
+            это другие инструменты. Если нужен локальный учебный контур для
+            отработки практических действий и разбора с преподавателем — для этого
+            собирается ПрактикУМ.
+          </p>
+          <div className="compare-outcome__actions">
+            <Link to="/cases" className="btn btn--primary">
+              Перейти к кейсам
+            </Link>
+            <Link to="/explain" className="btn btn--secondary">
+              Как устроена платформа
+            </Link>
+          </div>
         </div>
       </section>
     </div>

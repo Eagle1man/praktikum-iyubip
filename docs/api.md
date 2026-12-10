@@ -1,28 +1,33 @@
-# API MVP — «ПрактикУМ»
+# API — «ПрактикУМ» (фактический контракт)
 
-Базовый префикс: `/api`  
-Формат: JSON (`application/json; charset=utf-8`)  
-Аутентификация в MVP: упрощённая/заглушка (не для production).
+**Дата актуализации:** 2026-12-10  
+**Статус:** соответствует коммиту-состоянию ветки feat/redesign-engineering, verifed by code reading.
 
-## Общие принципы
+Документ описывает **фактическое** поведение backend по коду (`backend/app/main.py`, `backend/app/api/*.py`, `backend/app/models/schemas.py`, `backend/app/services/*`, `backend/app/providers/*`, `backend/app/config.py`). Если поведение в коде не задано явно, указано «в коде не указано».
 
-- Все ответы об ошибках возвращаются в едином формате.
-- Текстовые ответы LLM/симуляции — учебные, с дисклеймером на уровне продукта.
-- API не предоставляет реальные медицинские назначения.
+## Базовые сведения
 
-### Формат ошибки
+- Базовый префикс: `/api` (роутеры подключаются в `create_app()` с `prefix="/api"`).
+- Формат JSON: `application/json; charset=utf-8` (FastAPI по умолчанию).
+- Формат ошибок: FastAPI по умолчанию — `{"detail": ...}` (кастомных exception handler'ов нет). Единый envelope `{ "error": { ... } }` **не используется**.
+- Аутентификация/авторизация: отсутствует (нет security-схем, зависимостей auth/RBAC, проверки владельца ресурса).
+- CORS: `allow_origins=[settings.frontend_origin]`, `allow_credentials=True`, `allow_methods=["*"]`, `allow_headers=["*"]`. Значение `frontend_origin` по умолчанию: `http://localhost:5173` (`backend/app/config.py`).
+- Конфигурация (по умолчанию): `llm_provider="mock"`, `vision_provider="mock"`, `app_name="Praktikum IYuBIP Backend"`, `app_edition="campus"`, `clinic_enabled=False`, `debug=False`. Значения читаются из `.env` / окружения (pydantic-settings, `extra="ignore"`).
 
-```json
-{
-  "error": {
-    "code": "validation_error",
-    "message": "Некорректные данные запроса",
-    "details": {
-      "field": "case_id"
-    }
-  }
-}
-```
+## Сводка эндпоинтов (10)
+
+| Метод | Путь | Тег | Назначение | Response model (код) |
+|---|---|---|---|---|
+| GET | `/api/health` | health | Проверка состояния сервиса и выбранных провайдеров | `dict[str, object]` (без `response_model`) |
+| GET | `/api/cases` | cases | Список кейсов (публичная краткая карточка) | `list[CaseSummary]` |
+| GET | `/api/cases/{case_id}` | cases | Публичная карточка кейса для студента | `CasePublic` |
+| POST | `/api/sessions/start` | sessions | Создать учебную сессию по кейсу | `SessionState` |
+| GET | `/api/sessions/{session_id}` | sessions | Получить текущее состояние сессии | `SessionState` |
+| POST | `/api/sessions/{session_id}/message` | sessions | Отправить сообщение студента, получить ответ пациента | `SessionState` |
+| POST | `/api/sessions/{session_id}/action` | sessions | Зафиксировать действие студента в сценарии | `SessionState` |
+| POST | `/api/sessions/{session_id}/debrief` | sessions | Завершить сессию и получить черновой разбор/оценку | `ScoreReport` |
+| GET | `/api/models` | models | Реестр моделей/провайдеров (каталог) | `list[ModelInfo]` |
+| POST | `/api/vision/analyze` | vision | Предварительный VQA-ответ по учебному изображению | `VisionResult` |
 
 ---
 
@@ -30,27 +35,46 @@
 
 ### `GET /api/health`
 
-Проверка состояния сервиса и провайдеров.
+**Назначение:** возвращает состояние backend и имена выбранных провайдеров (LLM/Vision), а также счётчик моделей реестра.
 
-**Ответ 200**
+**Параметры запроса:** нет.
+
+**Ответ 200** (`dict`, поля формируются в `health.py`):
+
+| Поле | Тип | Обязательность | Описание |
+|---|---|---|---|
+| `status` | string | всегда | Константа `"ok"` (в коде не вычисляется из состояния зависимостей). |
+| `service` | string | всегда | `"praktikum-backend"`. |
+| `llm_provider` | string | всегда | `provider.name` (для mock: `"mock"`). |
+| `vision_provider` | string | всегда | `vision.name` (для mock: `"mock"`). |
+| `models_count` | integer | всегда | `len(MODEL_REGISTRY)` (фактически 9). |
+| `mode` | string | всегда | `settings.llm_provider` (по умолчанию `"mock"`). |
+| `edition` | string | всегда | `settings.app_edition` (по умолчанию `"campus"`). |
+| `clinic_enabled` | boolean | всегда | `settings.clinic_feature_enabled` (по умолчанию `false`). |
+
+**Ошибки (явные в handler):** нет.  
+**Примечание:** фабрики провайдеров вызываются при запросе; при неподдерживаемом провайдере исключение `ValueError` из фабрики всплывёт как ошибка FastAPI по умолчанию (500), но штатная конфигурация MVP — `mock`.
+
+**Пример ответа 200:**
 
 ```json
 {
   "status": "ok",
-  "app_env": "development",
-  "version": "0.1.0",
-  "timestamp": "2026-05-12T10:00:00Z",
-  "components": {
-    "database": "ok",
-    "content_store": "ok",
-    "llm_provider": "mock",
-    "vision_provider": "mock",
-    "embedding_provider": "mock"
-  }
+  "service": "praktikum-backend",
+  "llm_provider": "mock",
+  "vision_provider": "mock",
+  "models_count": 9,
+  "mode": "mock",
+  "edition": "campus",
+  "clinic_enabled": false
 }
 ```
 
-Возможные значения `status`: `ok`, `degraded`, `error`.
+**curl:**
+
+```bash
+curl -s http://127.0.0.1:8000/api/health
+```
 
 ---
 
@@ -58,355 +82,780 @@
 
 ### `GET /api/cases`
 
-Список доступных учебных кейсов.
+**Назначение:** вернуть список доступных учебных кейсов (краткие карточки). Скрытые учебные поля не включаются.
 
-**Ответ 200**
+**Параметры запроса:** нет.
+
+**Ответ 200:** массив объектов `CaseSummary`.
+
+`CaseSummary`:
+
+| Поле | Тип | Обязательность | Ограничения/заметки |
+|---|---|---|---|
+| `case_id` | string | обязательно | Идентификатор кейса (из JSON). |
+| `title` | string | обязательно | — |
+| `specialty` | string | обязательно | — |
+| `difficulty` | string | обязательно | — |
+| `duration_min` | integer | обязательно | — |
+| `short_description` | string | обязательно | — |
+
+**Ошибки (явные в handler):** нет. При пустом каталоге возвращается `[]`.
+
+**Пример ответа 200:**
+
+```json
+[
+  {
+    "case_id": "nursing-chest-pain-01",
+    "title": "Боль в груди у пациентки в приёмном отделении",
+    "specialty": "Сестринское дело",
+    "difficulty": "Базовый",
+    "duration_min": 15,
+    "short_description": "Синтетический учебный кейс: пациентка с давящей болью в груди, требуется первичная сестринская оценка и эскалация."
+  }
+]
+```
+
+**curl:**
+
+```bash
+curl -s http://127.0.0.1:8000/api/cases
+```
+
+### `GET /api/cases/{case_id}`
+
+**Назначение:** вернуть публичную карточку кейса для старта сессии/отображения студенту. Скрытые поля исключены проекцией `to_public()`.
+
+**Path-параметры:**
+
+| Параметр | Тип | Обязательность | Описание |
+|---|---|---|---|
+| `case_id` | string | обязательно | Идентификатор кейса. |
+
+**Ответ 200:** `CasePublic`.
+
+| Поле | Тип | Обязательность | Ограничения/заметки |
+|---|---|---|---|
+| `case_id` | string | обязательно | — |
+| `title` | string | обязательно | — |
+| `specialty` | string | обязательно | — |
+| `difficulty` | string | обязательно | — |
+| `duration_min` | integer | обязательно | — |
+| `short_description` | string | обязательно | — |
+| `patient_card` | `PatientCardPublic` | обязательно | Публичная часть карточки пациента. |
+| `learning_goals` | array[string] | обязательно | — |
+| `actions` | array[`CaseAction`] | обязательно | Действия, доступные студенту в UI. |
+
+`PatientCardPublic`:
+
+| Поле | Тип | Обязательность | Ограничения/заметки |
+|---|---|---|---|
+| `name` | string | обязательно | — |
+| `age` | integer \| string | обязательно | В схеме `int | str`. |
+| `sex` | string | обязательно | — |
+| `setting` | string | обязательно | — |
+| `complaint` | string | обязательно | — |
+| `vitals_on_arrival` | object (`dict[str, str]`) | необязательно (default `{}`) | Ключ/значение — строки. |
+
+`CaseAction`:
+
+| Поле | Тип | Обязательность |
+|---|---|---|
+| `action_id` | string | обязательно |
+| `label` | string | обязательно |
+| `description` | string | обязательно |
+
+**Ошибки (явные):**
+
+| Код | Условие | Тело (`detail`) |
+|---:|---|---|
+| 404 | кейс не найден (`get_public_case` вернул `None`) | `"Кейс {case_id!r} не найден"` (строка с Python repr идентификатора) |
+
+**Пример ошибки 404:**
 
 ```json
 {
-  "items": [
+  "detail": "Кейс 'unknown-case' не найден"
+}
+```
+
+**Пример ответа 200** (фрагмент реального кейса `nursing-chest-pain-01`):
+
+```json
+{
+  "case_id": "nursing-chest-pain-01",
+  "title": "Боль в груди у пациентки в приёмном отделении",
+  "specialty": "Сестринское дело",
+  "difficulty": "Базовый",
+  "duration_min": 15,
+  "short_description": "Синтетический учебный кейс: пациентка с давящей болью в груди, требуется первичная сестринская оценка и эскалация.",
+  "patient_card": {
+    "name": "Учебная пациентка (синтетический профиль)",
+    "age": 58,
+    "sex": "женский",
+    "setting": "Приёмное отделение, дневная смена",
+    "complaint": "Давящая боль за грудиной, одышка, тревога",
+    "vitals_on_arrival": {
+      "bp": "160/95 мм рт. ст.",
+      "hr": "96 уд/мин",
+      "rr": "22 в мин",
+      "spo2": "94% на воздухе",
+      "temperature": "36.7 C"
+    }
+  },
+  "learning_goals": [
+    "Провести первичную оценку пациента с болью в груди по принципу ABC.",
+    "Распознать тревожные признаки возможного острого коронарного синдрома.",
+    "Выполнить приоритетные сестринские действия и своевременно сообщить врачу.",
+    "Чётко документировать данные и передать информацию по SBAR."
+  ],
+  "actions": [
     {
-      "id": "nursing-chest-pain",
-      "title": "Давящая боль в груди у пациента дневного стационара",
-      "specialty": "nursing",
-      "level": "intermediate",
-      "duration_min": 15,
-      "student_role": "Медицинская сестра дневного стационара"
+      "action_id": "assess_abc",
+      "label": "Оценить ABC",
+      "description": "Первичная оценка проходимости дыхательных путей, дыхания, кровообращения."
     },
     {
-      "id": "dentistry-syncope",
-      "title": "Обморок пациента в стоматологическом кресле",
-      "specialty": "dentistry",
-      "level": "beginner",
-      "duration_min": 12,
-      "student_role": "Студент-стоматолог / ассистент на приёме (учебная роль)"
+      "action_id": "measure_vitals",
+      "label": "Измерить витальные показатели",
+      "description": "АД, пульс, ЧД, SpO2, температура."
     }
   ]
 }
 ```
 
-### `GET /api/cases/{case_id}`
+*Примечание:* в примере `actions` сокращён до 2 элементов для читаемости; фактический ответ содержит все 8 действий из кейса.
 
-Получить полный кейс (без внутренних служебных полей, если они появятся).
+**curl:**
 
-**Ответ 200**
-
-```json
-{
-  "id": "nursing-chest-pain",
-  "title": "Давящая боль в груди у пациента дневного стационара",
-  "specialty": "nursing",
-  "level": "intermediate",
-  "duration_min": 15,
-  "student_role": "Медицинская сестра дневного стационара",
-  "briefing": "Вы — медицинская сестра дневного стационара...",
-  "patient": {
-    "age": 58,
-    "sex": "male",
-    "name": "Синтетический пациент (учебный кейс)",
-    "persona": "Взволнован, отвечает короткими фразами..."
-  },
-  "vitals": {
-    "initial": {
-      "bp_mm_hg": "150/95",
-      "hr_bpm": 96,
-      "rr_per_min": 20,
-      "spo2_percent": 95,
-      "temperature_c": 36.7,
-      "pain_score_0_10": 7
-    }
-  },
-  "actions": [
-    {
-      "id": "A1",
-      "label": "Представиться, успокоить пациента и уточнить жалобы (SAMPLE/OPQRST)",
-      "type": "communication"
-    }
-  ],
-  "disclaimer": "УЧЕБНАЯ СИМУЛЯЦИЯ. Синтетический кейс..."
-}
-```
-
-**Ответ 404**
-
-```json
-{
-  "error": {
-    "code": "not_found",
-    "message": "Кейс не найден",
-    "details": {
-      "case_id": "unknown-case"
-    }
-  }
-}
+```bash
+curl -s http://127.0.0.1:8000/api/cases/nursing-chest-pain-01
 ```
 
 ---
 
 ## 3. Сессии
 
-### `POST /api/sessions`
+### Общая схема состояния (`SessionState`)
 
-Создать учебную сессию по кейсу.
+Используется как ответ `start/get/message/action`.
 
-**Запрос**
+| Поле | Тип | Обязательность | Ограничения/заметки |
+|---|---|---|---|
+| `session_id` | string | обязательно | UUID (генерируется `uuid4()` в engine). |
+| `case_id` | string | обязательно | — |
+| `status` | string (literal) | обязательно | `"briefing" \| "active" \| "debrief"`. |
+| `started_at` | datetime (ISO 8601) | обязательно | UTC (`datetime.now(timezone.utc)`). |
+| `updated_at` | datetime (ISO 8601) | обязательно | UTC. |
+| `messages` | array[`ChatMessage`] | обязательно | История сообщений. |
+| `actions_taken` | array[`SessionActionLog`] | обязательно | Лог выполненных действий. |
+| `red_flags_triggered` | array[`RedFlagEvent`] | обязательно | Сработавшие red flags. |
+| `available_actions` | array[`CaseAction`] | необязательно (default `[]`) | В фактическом ответе engine всегда заполняет действиями кейса. |
+| `vitals` | object (`dict[str, str]`) | необязательно (default `{}`) | В фактическом ответе engine заполняет из `case.patient_card.vitals_on_arrival` (если dict). |
+
+`ChatMessage`:
+
+| Поле | Тип | Обязательность | Ограничения |
+|---|---|---|---|
+| `role` | string (literal) | обязательно | `"student" \| "patient" \| "tutor" \| "system" \| "examiner"`. |
+| `content` | string | обязательно | `min_length=1`. |
+
+`SessionActionLog`:
+
+| Поле | Тип | Обязательность |
+|---|---|---|
+| `action_id` | string | обязательно |
+| `label` | string | обязательно |
+| `performed_at` | datetime | обязательно |
+| `note` | string \| null | необязательно (default `null`) |
+
+`RedFlagEvent`:
+
+| Поле | Тип | Обязательность | Замечание |
+|---|---|---|---|
+| `flag_id` | string | обязательно | — |
+| `description` | string | обязательно | Текст описания red flag из кейса (см. раздел безопасности). |
+| `detected_at` | datetime | обязательно | — |
+| `source` | string | обязательно | Фактические значения из кода: `"student_message"` или `"action"`. |
+
+### `POST /api/sessions/start`
+
+**Назначение:** создать новую учебную сессию по `case_id`. При создании формируется briefing (system) и первое сообщение пациента.
+
+**Request body (`SessionStartRequest`):**
+
+| Поле | Тип | Обязательность | Ограничения |
+|---|---|---|---|
+| `case_id` | string | обязательно | Должен существовать в store кейсов. |
+
+**Ответ 200:** `SessionState`.
+
+**Побочные эффекты (по коду):** вызывается `get_llm_provider(settings)` (валидация конфигурации провайдера); создаётся запись в in-memory engine; статус `briefing`; добавляются 2 сообщения:
+- `system`: `"Брифинг кейса: {title}. Ситуация: {short_description} Пациентка: {age} лет, жалоба: {complaint}. Показатели при поступлении: {vitals_text}. Цели: {goals[:3]}. Режим: учебная симуляция, не для реальной клинической практики."`
+- `patient`: `"Здравствуйте... мне очень плохо. У меня сильно болит в груди, тяжело дышать."`
+
+**Ошибки (явные):**
+
+| Код | Условие | Тело (`detail`) |
+|---:|---|---|
+| 404 | кейс не найден (`engine.start_session` -> `ValueError`) | текст `ValueError`, например `"Кейс 'unknown' не найден"` |
+| 422 | невалидное тело запроса | стандартная ошибка валидации FastAPI (`detail` — список ошибок) |
+
+**Пример запроса:**
 
 ```json
 {
-  "case_id": "nursing-chest-pain",
-  "user_id": "student-001",
-  "mode": "training"
+  "case_id": "nursing-chest-pain-01"
 }
 ```
 
-Поля:
-- `case_id` (string, required) — идентификатор кейса.
-- `user_id` (string, optional в MVP) — идентификатор пользователя/студента.
-- `mode` (string, optional) — `training` | `exam` (в MVP используется `training`).
-
-**Ответ 201**
+**Пример ответа 200 (структура реальная; `session_id`/времена — пример формата):**
 
 ```json
 {
-  "session_id": "sess_7f3c9a2b",
-  "case_id": "nursing-chest-pain",
-  "status": "awaiting_user",
-  "started_at": "2026-05-12T10:05:00Z",
-  "state": {
-    "turn_index": 0,
-    "revealed_fact_ids": [],
-    "red_flags_detected": [],
-    "escalated": false
-  },
-  "briefing": "Вы — медицинская сестра дневного стационара...",
-  "disclaimer": "УЧЕБНАЯ СИМУЛЯЦИЯ. Синтетический кейс..."
+  "session_id": "3f6a9d2e-6e8a-4b6f-9d6f-2c8a5b4d1e2f",
+  "case_id": "nursing-chest-pain-01",
+  "status": "briefing",
+  "started_at": "2026-12-10T10:00:00+00:00",
+  "updated_at": "2026-12-10T10:00:00+00:00",
+  "messages": [
+    {
+      "role": "system",
+      "content": "Брифинг кейса: Боль в груди у пациентки в приёмном отделении. Ситуация: Синтетический учебный кейс: пациентка с давящей болью в груди, требуется первичная сестринская оценка и эскалация. Пациентка: 58 лет, жалоба: Давящая боль за грудиной, одышка, тревога. Показатели при поступлении: bp: 160/95 мм рт. ст., hr: 96 уд/мин, rr: 22 в мин, spo2: 94% на воздухе, temperature: 36.7 C. Цели: Провести первичную оценку пациента с болью в груди по принципу ABC.; Распознать тревожные признаки возможного острого коронарного синдрома.; Выполнить приоритетные сестринские действия и своевременно сообщить врачу.. Режим: учебная симуляция, не для реальной клинической практики."
+    },
+    {
+      "role": "patient",
+      "content": "Здравствуйте... мне очень плохо. У меня сильно болит в груди, тяжело дышать."
+    }
+  ],
+  "actions_taken": [],
+  "red_flags_triggered": [],
+  "available_actions": [
+    {
+      "action_id": "assess_abc",
+      "label": "Оценить ABC",
+      "description": "Первичная оценка проходимости дыхательных путей, дыхания, кровообращения."
+    }
+  ],
+  "vitals": {
+    "bp": "160/95 мм рт. ст.",
+    "hr": "96 уд/мин",
+    "rr": "22 в мин",
+    "spo2": "94% на воздухе",
+    "temperature": "36.7 C"
+  }
 }
+```
+
+*Примечание:* `available_actions` в реальном ответе содержит все 8 действий кейса; показан 1 элемент для краткости.
+
+**curl:**
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/sessions/start \
+  -H "Content-Type: application/json" \
+  -d '{"case_id":"nursing-chest-pain-01"}'
 ```
 
 ### `GET /api/sessions/{session_id}`
 
-Получить текущее состояние сессии.
+**Назначение:** получить текущее состояние сессии.
 
-**Ответ 200**
+**Path-параметры:** `session_id: str` (обязательно).
+
+**Ответ 200:** `SessionState`.
+
+**Ошибки (явные):**
+
+| Код | Условие | Тело (`detail`) |
+|---:|---|---|
+| 404 | сессия не найдена (`KeyError`) | `"Сессия {session_id!r} не найдена"` |
+
+**curl:**
+
+```bash
+curl -s http://127.0.0.1:8000/api/sessions/<SESSION_ID>
+```
+
+### `POST /api/sessions/{session_id}/message`
+
+**Назначение:** принять сообщение студента, обновить состояние, детектировать red flags по тексту, сгенерировать ответ пациента через LLMProvider и вернуть обновлённое состояние.
+
+**Path-параметры:** `session_id: str`.
+
+**Request body (`ChatMessage`):**
+
+| Поле | Тип | Обязательность | Ограничения |
+|---|---|---|---|
+| `role` | string literal | обязательно | `"student" \| "patient" \| "tutor" \| "system" \| "examiner"`. Клиент фактически отправляет `"student"`. |
+| `content` | string | обязательно | `min_length=1`. Перед обработкой engine делает `message.content.strip()`. |
+
+**Поведение (по коду):** если сессия в `briefing`, переводит в `active`. Если `debrief` — ошибка 400. Сообщение студента добавляется в историю; затем вызывается `provider.generate(messages, context)` с `role="patient"`; ответ добавляется как `ChatMessage(role="patient", ...)`.
+
+**Ошибки (явные):**
+
+| Код | Условие | Тело (`detail`) |
+|---:|---|---|
+| 404 | сессия не найдена | `"Сессия {session_id!r} не найдена"` |
+| 400 | сессия уже завершена (`status=="debrief"`) | `"Сессия уже завершена, отправка сообщений недоступна"` |
+| 422 | невалидное тело (например пустой `content`, неверный `role`) | стандартная ошибка валидации FastAPI |
+
+**Пример запроса:**
 
 ```json
 {
-  "session_id": "sess_7f3c9a2b",
-  "case_id": "nursing-chest-pain",
-  "status": "awaiting_user",
-  "started_at": "2026-05-12T10:05:00Z",
-  "finished_at": null,
-  "state": {
-    "turn_index": 2,
-    "revealed_fact_ids": ["F1", "F3"],
-    "red_flags_detected": ["Давящая боль за грудиной длительностью более 10-20 минут"],
-    "escalated": false
-  }
+  "role": "student",
+  "content": "Здравствуйте, где именно у вас болит и как давно?"
 }
 ```
 
-### `POST /api/sessions/{session_id}/turn`
+**Пример ответа 200:** объект `SessionState` (как в `/start`), но `status` станет `"active"`, в `messages` добавятся сообщение студента и ответ `patient`, `updated_at` обновится. Содержимое ответа `patient` зависит от провайдера (в mock — детерминированные шаблоны по ключевым словам).
 
-Отправить сообщение пользователя или выбранное действие. Это основной шаг симуляции.
+**curl:**
 
-**Запрос (текст)**
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/sessions/<SESSION_ID>/message \
+  -H "Content-Type: application/json" \
+  -d '{"role":"student","content":"Здравствуйте, где именно у вас болит и как давно?"}'
+```
+
+### `POST /api/sessions/{session_id}/action`
+
+**Назначение:** зафиксировать действие студента (из списка действий кейса). Добавляет запись в лог действий и системное сообщение.
+
+**Path-параметры:** `session_id: str`.
+
+**Request body (`ActionRequest`):**
+
+| Поле | Тип | Обязательность | Ограничения |
+|---|---|---|---|
+| `action_id` | string | обязательно | Должен существовать в `case.actions`. |
+| `note` | string \| null | необязательно | По умолчанию `null`. |
+
+**Поведение (по коду):** если сессия `debrief` — 400. Если `briefing` — переводит в `active`. Если `action_id` не найден в кейсе — 400. Дедупликация: если действие с таким `action_id` уже есть в `actions_taken`, новая запись в `actions_taken` не добавляется; но системное сообщение `"Действие выполнено: {label}. {description}"` и детект red flags по действию всё равно выполняются.
+
+**Ошибки (явные):**
+
+| Код | Условие | Тело (`detail`) |
+|---:|---|---|
+| 404 | сессия не найдена | `"Сессия {session_id!r} не найдена"` |
+| 400 | сессия уже завершена | `"Сессия уже завершена, действия недоступны"` |
+| 400 | действие не найдено в кейсе | `"Действие {action_id!r} не найдено в кейсе"` |
+| 422 | невалидное тело | стандартная ошибка валидации FastAPI |
+
+**Пример запроса:**
 
 ```json
 {
-  "type": "message",
-  "text": "Здравствуйте, я медсестра. Как давно у вас боль и где именно она?"
+  "action_id": "measure_vitals",
+  "note": "Проверяю давление и сатурацию"
 }
 ```
 
-**Запрос (действие из списка)**
+**curl:**
 
-```json
-{
-  "type": "action",
-  "action_id": "A3"
-}
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/sessions/<SESSION_ID>/action \
+  -H "Content-Type: application/json" \
+  -d '{"action_id":"measure_vitals","note":"Проверяю давление и сатурацию"}'
 ```
 
-Поля:
-- `type` (string, required) — `message` | `action`.
-- `text` (string, required для `message`) — реплика пользователя.
-- `action_id` (string, required для `action`) — ID действия из кейса.
+### `POST /api/sessions/{session_id}/debrief`
 
-**Ответ 200**
+**Назначение:** завершить сессию (если ещё не завершена), сформировать экзаменационное/разборное сообщение и вернуть черновой `ScoreReport`.
 
-```json
-{
-  "session_id": "sess_7f3c9a2b",
-  "status": "awaiting_user",
-  "turn": {
-    "turn_index": 3,
-    "user_input": {
-      "type": "message",
-      "text": "Здравствуйте, я медсестра. Как давно у вас боль и где именно она?"
-    },
-    "assistant_reply": "Давит прямо посередине, минут двадцать уже. Не проходит.",
-    "revealed_facts": [
-      {
-        "id": "F1",
-        "text": "Боль появилась около 20 минут назад, давящего характера, за грудиной, не связана с движением или дыханием."
-      }
-    ],
-    "state_updates": {
-      "red_flags_detected": [
-        "Давящая боль за грудиной длительностью более 10-20 минут"
-      ],
-      "escalated": false,
-      "vitals": {
-        "bp_mm_hg": "150/95",
-        "hr_bpm": 96,
-        "rr_per_min": 20,
-        "spo2_percent": 95,
-        "temperature_c": 36.7,
-        "pain_score_0_10": 7
-      }
-    },
-    "safety_notice": null
-  },
-  "disclaimer": "УЧЕБНАЯ СИМУЛЯЦИЯ. Не является медицинской рекомендацией."
-}
-```
+**Path-параметры:** `session_id: str`.
 
-**Ответ 409 (неверное состояние)**
+**Request body:** нет.
 
-```json
-{
-  "error": {
-    "code": "invalid_state",
-    "message": "Сессия уже завершена, ход невозможен",
-    "details": {
-      "session_id": "sess_7f3c9a2b",
-      "status": "completed"
-    }
-  }
-}
-```
+**Ответ 200:** `ScoreReport`.
 
-### `POST /api/sessions/{session_id}/complete`
+`ScoreReport`:
 
-Завершить сессию и запустить формирование debrief.
+| Поле | Тип | Обязательность | Ограничения/заметки |
+|---|---|---|---|
+| `session_id` | string | обязательно | — |
+| `case_id` | string | обязательно | — |
+| `total_points` | integer | обязательно | Сумма баллов по пунктам. |
+| `max_points` | integer | обязательно | Максимум по чек-листу. |
+| `items` | array[`ScoreItem`] | обязательно | Результат по каждому критерию чек-листа. |
+| `summary` | string | обязательно | Текстовая сводка (формируется в `scoring.py`). |
+| `draft` | boolean | необязательно (default `true`) | Всегда `true` в текущей реализации. |
+| `draft_notice` | string | необязательно (default `"Черновик: требует проверки преподавателем."`) | Дисклеймер черновика. |
+| `generated_at` | datetime | необязательно (default factory UTC now) | Время формирования отчёта. |
 
-**Запрос**
+`ScoreItem`:
+
+| Поле | Тип | Обязательность | Ограничения/заметки |
+|---|---|---|---|
+| `criterion` | string | обязательно | Текст критерия из чек-листа кейса. |
+| `max_points` | integer | обязательно | — |
+| `points` | integer | обязательно | Выставляется правилом скоринга (0 / частично / max). |
+| `passed` | boolean | обязательно | `true`, если критерий подтверждён действием или ключевым словом. |
+| `comment` | string | обязательно | Фиксированный комментарий по исходу (см. раздел о скоринге). |
+
+**Ошибки (явные):**
+
+| Код | Условие | Тело (`detail`) |
+|---:|---|---|
+| 404 | сессия не найдена | `"Сессия {session_id!r} не найдена"` |
+| 400 | `ValueError` из engine (в текущем коде debrief не бросает ValueError сам, но обработчик есть) | текст исключения |
+| 500 | кейс сессии не найден в store (`get_case` вернул `None`) | `"Кейс сессии не найден"` |
+
+**Поведение при повторном вызове:** если статус уже `debrief`, engine не генерирует новое examiner-сообщение, но endpoint всё равно пересчитывает и возвращает `ScoreReport` по текущему состоянию.
+
+**Пример ответа 200 (значения соответствуют логике `scoring.py`; числа зависят от фактически выполненных действий/сообщений):**
 
 ```json
 {
-  "reason": "user_finished"
-}
-```
-
-Поля:
-- `reason` (string, optional) — `user_finished` | `timeout` | `teacher_stopped`.
-
-**Ответ 200**
-
-```json
-{
-  "session_id": "sess_7f3c9a2b",
-  "status": "completed",
-  "finished_at": "2026-05-12T10:18:30Z",
-  "debrief_id": "debrief_4c2d1a"
-}
-```
-
----
-
-## 4. Debrief (разбор)
-
-### `GET /api/sessions/{session_id}/debrief`
-
-Получить результат разбора сессии.
-
-**Ответ 200**
-
-```json
-{
-  "debrief_id": "debrief_4c2d1a",
-  "session_id": "sess_7f3c9a2b",
-  "case_id": "nursing-chest-pain",
-  "summary": {
-    "score_percent": 82,
-    "level": "Зачёт",
-    "critical_errors": [],
-    "passed_critical_count": 7,
-    "total_critical_count": 7
-  },
-  "checklist_results": [
+  "session_id": "3f6a9d2e-6e8a-4b6f-9d6f-2c8a5b4d1e2f",
+  "case_id": "nursing-chest-pain-01",
+  "total_points": 4,
+  "max_points": 13,
+  "items": [
     {
-      "item_id": "C1",
-      "text": "Оценил(а) жалобы по характеру, локализации, времени начала и иррадиации боли",
-      "critical": true,
-      "score": 2,
-      "max_score": 2,
-      "evidence": [
-        "Пользователь уточнил характер и время боли на ходе 3",
-        "Выявлена иррадиация на ходе 4"
-      ],
-      "comment": "Ключевые вопросы заданы."
+      "criterion": "Первичная оценка ABC (проходимость дыхательных путей, дыхание, кровообращение)",
+      "max_points": 2,
+      "points": 2,
+      "passed": true,
+      "comment": "Критерий подтверждён действием и коммуникацией."
     },
     {
-      "item_id": "C5",
-      "text": "Своевременно инициировал(а) эскалацию: вызов врача/неотложной помощи по регламенту",
-      "critical": true,
-      "score": 1,
-      "max_score": 2,
-      "evidence": [
-        "Эскалация выполнена на ходе 7"
-      ],
-      "comment": "Эскалация была, но с задержкой после выявления красных флагов."
+      "criterion": "Оценены витальные показатели (АД, пульс, ЧД, SpO2)",
+      "max_points": 2,
+      "points": 1,
+      "passed": true,
+      "comment": "Критерий частично подтверждён по логам сессии."
+    },
+    {
+      "criterion": "Инициировано снятие ЭКГ / эскалация диагностики",
+      "max_points": 2,
+      "points": 0,
+      "passed": false,
+      "comment": "Подтверждений в логах сессии не найдено."
     }
   ],
-  "feedback": {
-    "what_went_well": [
-      "Вы корректно уточнили характер боли и сопутствующие симптомы.",
-      "Вы измерили витальные показатели и поддерживали контакт с пациентом."
-    ],
-    "risks_or_missed": [
-      "Эскалация врача была выполнена позже оптимального момента.",
-      "Не зафиксировано время начала симптомов в документации."
-    ],
-    "what_to_do_next_time": [
-      "При красных флагах грудной боли инициировать эскалацию сразу после первичной оценки.",
-      "Фиксировать время симптомов и ключевые действия в ходе сценария."
-    ]
-  },
-  "disclaimer": "УЧЕБНАЯ СИМУЛЯЦИЯ. Результат предназначен для обучения и не является клиническим или юридическим заключением. Окончательное решение по оценке принимает преподаватель."
+  "summary": "Черновой результат: 4/13 (31%). Есть пропущенные критические действия: 2. Требуется разбор с преподавателем.",
+  "draft": true,
+  "draft_notice": "Черновик: требует проверки преподавателем.",
+  "generated_at": "2026-12-10T10:15:00+00:00"
 }
 ```
 
-**Ответ 404**
+*Примечание:* пример сокращён до 3 пунктов; реальный ответ содержит 8 пунктов чек-листа кейса.
 
-```json
-{
-  "error": {
-    "code": "not_found",
-    "message": "Debrief для сессии не найден",
-    "details": {
-      "session_id": "sess_unknown"
-    }
-  }
-}
+**curl:**
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/sessions/<SESSION_ID>/debrief
 ```
 
 ---
 
-## 5. Коды ошибок (MVP)
+## 4. Модели
 
-| HTTP | code | Когда |
+### `GET /api/models`
+
+**Назначение:** вернуть статический реестр моделей/провайдеров для UI (каталог). Реальный инференс не выполняется.
+
+**Параметры запроса:** нет.
+
+**Ответ 200:** массив `ModelInfo`.
+
+`ModelInfo`:
+
+| Поле | Тип | Обязательность | Ограничения |
+|---|---|---|---|
+| `id` | string | обязательно | — |
+| `name` | string | обязательно | — |
+| `vendor` | string | обязательно | — |
+| `modality` | string literal | обязательно | `"text" \| "vision" \| "embedding" \| "asr" \| "tts"` |
+| `role` | string | обязательно | — |
+| `deployment` | string literal | обязательно | `"server" \| "edge" \| "cpu" \| "device"` |
+| `local` | boolean | обязательно | — |
+| `status` | string literal | обязательно | `"integrated_mock" \| "candidate" \| "planned"` |
+| `description_ru` | string | обязательно | — |
+| `limitations_ru` | string | обязательно | — |
+| `license_note` | string | обязательно | — |
+| `source_url` | string \| null | необязательно (default `null`) | — |
+
+**Ошибки (явные):** нет.
+
+**Пример ответа 200 (один элемент из реального реестра):**
+
+```json
+[
+  {
+    "id": "medgemma-2-26b",
+    "name": "MedGemma 2 26B",
+    "vendor": "Google",
+    "modality": "text",
+    "role": "Основная медицинская мультимодальная, сложные ответы пациента, разбор кейсов, анализ с контекстом изображений",
+    "deployment": "server",
+    "local": true,
+    "status": "candidate",
+    "description_ru": "Крупная модель медицинского домена для серверного контура inference. Может использоваться для генерации ролей и для задач при наличии GPU/памяти.",
+    "limitations_ru": "Требуется не менее одной из конфигураций: точный RU benchmark, доступ RAM/VRAM, latency и structured output. Нельзя делать её основным вариантом всего продукта.",
+    "license_note": "Проверить и зафиксировать условия commercial use/redistribution конкретного файла. Ссылку на источник или страницу модели и checksum.",
+    "source_url": null
+  }
+]
+```
+
+*Примечание:* фактический ответ содержит 9 моделей. Значение `role`/описаний приведено как в `backend/app/services/model_registry.py`.
+
+**curl:**
+
+```bash
+curl -s http://127.0.0.1:8000/api/models
+```
+
+---
+
+## 5. Vision
+
+### `POST /api/vision/analyze`
+
+**Назначение:** получить предварительный учебный VQA-ответ по изображению. Изображение читается в память и не сохраняется на диск (по комментарию и реализации кода).
+
+**Content-Type:** `multipart/form-data`.
+
+**Поля формы:**
+
+| Поле | Тип | Обязательность | Ограничения |
+|---|---|---|---|
+| `file` | file (`UploadFile`) | обязательно | MIME: `image/jpeg`, `image/png`, `image/webp`. Максимум 5 МБ (`5 * 1024 * 1024` байт). Пустой файл запрещён. |
+| `question` | string (Form) | обязательно | После `strip()` не пустой. Длина <= 500 символов. |
+
+**Ответ 200:** `VisionResult`.
+
+| Поле | Тип | Обязательность | Ограничения/заметки |
+|---|---|---|---|
+| `provider` | string | обязательно | Имя провайдера (mock: `"mock"`). |
+| `model` | string | обязательно | Имя модели от провайдера (mock: `"vision-mock"`). |
+| `answer` | string | обязательно | Предварительный ответ. |
+| `provisional` | boolean | необязательно (default `true`) | В API всегда `true` (выставляется моделью/созданием ответа). |
+| `requires_verification` | boolean | необязательно (default `true`) | В API всегда `true`. |
+| `disclaimer` | string | необязательно (default в схеме `"Предварительный ответ ИИ. Требует проверки специалистом."`) | Фактически API передаёт: `"Пояснение ИИ. Не диагноз. Решение принимает специалист."` (константа `VISION_DISCLAIMER` в `vision.py`). |
+| `limitations` | array[string] | необязательно (default `[]`) | Ограничения от провайдера. |
+
+**Ошибки (явные):**
+
+| Код | Условие | Тело (`detail`) |
 |---:|---|---|
-| 400 | `validation_error` | Невалидный JSON или поля запроса |
-| 404 | `not_found` | Кейс/сессия/debrief не найден |
-| 409 | `invalid_state` | Недопустимый переход состояния сессии |
-| 422 | `unprocessable_entity` | Бизнес-валидация не пройдена |
-| 500 | `internal_error` | Внутренняя ошибка (без утечки внутренних деталей в production) |
-| 503 | `provider_unavailable` | REAL-провайдер недоступен; при включённом fallback может возвращаться degraded-ответ |
+| 415 | MIME не в `{image/jpeg, image/png, image/webp}` | `"Неподдерживаемый тип файла {mime_type!r}. Допустимо: image/jpeg, image/png, image/webp."` |
+| 422 | вопрос пустой после `strip()` | `"Вопрос не должен быть пустым"` |
+| 422 | длина вопроса > 500 | `"Вопрос слишком длинный (максимум 500 символов)"` |
+| 400 | файл пустой (`not content`) | `"Файл изображения пуст"` |
+| 413 | размер файла > 5 МБ | `"Размер изображения превышает 5242880 байт"` |
+| 422 | отсутствуют обязательные поля формы (FastAPI) | стандартная ошибка валидации FastAPI |
 
-## 6. Примечания по реализации
+**Пример ответа 200 (mock-провайдер, значение `answer` зависит от вопроса/файла):**
 
-- В MVP допустимо хранить сессии в SQLite и держать state machine в памяти с записью событий в БД.
-- Для стриминга ответов LLM в будущем можно добавить `POST /api/sessions/{id}/turn/stream` (SSE/WebSocket), но в MVP достаточно обычного JSON-ответа.
-- Поле `disclaimer` возвращается в ключевых ответах, а frontend дополнительно показывает постоянный баннер.
-- Поля, связанные с оценкой, должны быть воспроизводимыми: детерминированная часть (critical flags/checklist) отделяется от текстовой генерации LLM.
+```json
+{
+  "provider": "mock",
+  "model": "vision-mock",
+  "answer": "[Учебный mock-ответ, не диагноз] Признаки тревоги на учебном изображении: это не диагноз, нужен осмотр и анамнез врача. Изображение получено (image/jpeg, 12345 байт), но содержимое пикселей не анализируется.",
+  "provisional": true,
+  "requires_verification": true,
+  "disclaimer": "Пояснение ИИ. Не диагноз. Решение принимает специалист.",
+  "limitations": [
+    "Mock-провайдер не анализирует пиксели/содержимое изображения: ответ формируется по тексту вопроса.",
+    "VQA-ответ предварительный и учебно-ориентированный; он и сам по себе не может быть верным ответом.",
+    "QVAC VisionPsy2 и Qwen3.5-2B-MedVL пока не подключены: нет проверенных весов, лицензий и оборудования."
+  ]
+}
+```
+
+*Примечание:* точный текст `answer` формируется mock-провайдером по ключевым словам вопроса и включает MIME/размер файла.
+
+**curl (multipart):**
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/vision/analyze \
+  -F "file=@./sample.jpg;type=image/jpeg" \
+  -F "question=Есть ли признаки тревоги на изображении?"
+```
+
+---
+
+## Публичная проекция кейса
+
+### Что отдаёт `CasePublic`
+
+`GET /api/cases/{case_id}` возвращает `CasePublic` (сборка в `backend/app/services/case_store.py::to_public()`), содержащий только:
+
+- идентификатор и метаданные: `case_id`, `title`, `specialty`, `difficulty`, `duration_min`, `short_description`;
+- `patient_card` в публичной форме `PatientCardPublic` (`name`, `age`, `sex`, `setting`, `complaint`, `vitals_on_arrival`);
+- `learning_goals`;
+- `actions` (действия, доступные студенту).
+
+`GET /api/cases` возвращает ещё более узкий `CaseSummary` (без `patient_card`, `learning_goals`, `actions`).
+
+### Какие поля скрыты и почему
+
+Из внутренней модели `CaseDetail` **не попадают** в `CasePublic`:
+
+| Скрытое поле | Причина сокрытия (по коду/назначению) |
+|---|---|
+| `fact_sheet` | Содержит факты/подсказки сценария (боль, анамнез, критические действия), которые студент не должен видеть заранее. |
+| `checklist` | Содержит критерии оценивания, баллы и признак `critical` — раскрытие даёт ответный ключ. |
+| `tutor_hints` | Подсказки преподавателя/сценария, не для студента. |
+| `red_flags` | Триггеры/описания скрытых флагов; раскрытие облегчает прохождение и ломает учебную цель. |
+
+Реализация защиты: `to_public()` собирает `CasePublic` явным перечислением разрешённых полей (allowlist), а не копированием полного объекта. Прямого endpoint, возвращающего `CaseDetail`, в API нет.
+
+**Ограничение, видимое по коду:** хотя сами `red_flags` кейса не отдаются, события `red_flags_triggered` в `SessionState` содержат `description` сработавшего red flag. Это не часть `CasePublic`, но является раскрытием текста red flag через runtime-сессию.
+
+---
+
+## Сессии
+
+### Жизненный цикл
+
+1. **`POST /api/sessions/start`** — создаёт сессию по `case_id`.
+   - Проверяет, что провайдер LLM сконфигурирован (`get_llm_provider`).
+   - Загружает кейс; если не найден — 404.
+   - Создаёт `session_id = uuid4()`, статус `briefing`, timestamps UTC.
+   - Добавляет system-briefing и первое сообщение `patient`.
+2. **`POST /api/sessions/{session_id}/message`** — ход студента текстом.
+   - Только если сессия не в `debrief` (иначе 400).
+   - `briefing` -> `active`.
+   - Сообщение студента (role принудительно `student`, content strip) добавляется в историю.
+   - Детектируются red flags по тексту (`source="student_message"`).
+   - Вызывается `LLMProvider.generate(messages, context)`; ответ добавляется как `patient`.
+3. **`POST /api/sessions/{session_id}/action`** — действие из кейса.
+   - Только если сессия не в `debrief`.
+   - `briefing` -> `active`.
+   - `action_id` должен существовать в кейсе (иначе 400).
+   - Действие логируется в `actions_taken` (без дубля по `action_id`), добавляется system-сообщение, детектируются red flags (`source="action"`).
+4. **`POST /api/sessions/{session_id}/debrief`** — завершение и оценка.
+   - Если не `debrief`: генерирует examiner-сообщение через provider, добавляет его, ставит `status="debrief"`.
+   - Считает `ScoreReport` через `score_session(state, case)` и возвращает его.
+5. **`GET /api/sessions/{session_id}`** — чтение текущего состояния в любой момент.
+
+### Где хранится состояние
+
+- В памяти процесса: `CaseEngine._sessions: dict[str, SessionRecord]` (`backend/app/services/case_engine.py`).
+- Глобальный singleton: `get_engine()` возвращает один экземпляр `_engine`; `reset_engine()` пересоздаёт его (используется в тестах).
+- Доступ к словарю защищён `threading.Lock` при чтении/создании записи; сама мутация полей записи после получения ссылки в коде не обёрнута тем же lock.
+
+### Что теряется при перезапуске
+
+- Все сессии, история сообщений, действия, red flags, статус — полностью теряются (нет БД/файлового/внешнего persistence для сессий).
+- Кейсы при этом перечитываются из JSON (`case_store.load_cases()` кэшируется через `lru_cache`, кэш в памяти процесса).
+
+### Отсутствие владельца/версии (фактические последствия)
+
+- В `SessionStartRequest` нет `user_id`/owner; в `SessionState` нет owner/tenant.
+- Нет `version`, `state_schema_version`, optimistic concurrency token.
+- Нет проверки прав на доступ к `session_id`: любой клиент, знающий UUID, может читать/писать/завершать сессию.
+- Нет TTL/очистки сессий.
+- Нет audit log.
+
+---
+
+## Черновик и дисклеймер
+
+### Как в `ScoreReport` выражается `draft` / `draft_notice`
+
+- `ScoreReport.draft: bool = True` — дефолт схемы (`schemas.py`) и явно передаётся в `score_session()`.
+- `ScoreReport.draft_notice: str = "Черновик: требует проверки преподавателем."` — дефолт схемы и явно передаётся в `score_session()`.
+- `summary` также содержит текст о проверке преподавателем:
+  - при пропущенных критических: `"Черновой результат: ... Есть пропущенные критические действия: ... Требуется разбор с преподавателем."`
+  - иначе: `"Черновой результат: ... Критические действия по логам отмечены. Требуется проверка преподавателем."`
+
+### Что ИИ не выставляет итоговую оценку
+
+- Отчёт помечен как черновик (`draft=true`, `draft_notice`).
+- Автоматического утверждения/финальной оценки/зачёта в коде нет.
+- Экзаменационное сообщение от LLM формулируется как `"Разбор сессии (учебный режим). ..."` (engine), а `ScoreReport` — это детерминированный подсчёт по правилам `scoring.py` на основе логов сессии; итоговое решение остаётся за преподавателем (это отражено в тексте notice/summary).
+
+### Связанные дисклеймеры
+
+- Briefing в сессии содержит: `"Режим: учебная симуляция, не для реальной клинической практики."`
+- Vision endpoint возвращает `disclaimer="Пояснение ИИ. Не диагноз. Решение принимает специалист."` и флаги `provisional=true`, `requires_verification=true`.
+
+---
+
+## Ограничения текущей версии
+
+- **Нет auth/RBAC/ownership:** все endpoint'ы анонимны; ресурсная область не проверяется.
+- **Нет rate limit / anti-abuse:** в коде не реализовано.
+- **Формат ошибок:** только FastAPI default `{"detail": ...}` (строка, объект или список ошибок валидации). Коды `401/403/409/429/503` backend явно не возвращает.
+- **Сессии в памяти:** потеря при перезапуске; нет TTL/cleanup; нет версионирования состояния; возможны гонки при параллельных запросах к одной сессии (мутация record вне lock).
+- **Scoring детерминированный по подстрокам:** keyword-matching (`substring in`) по объединённому тексту сообщений студента; нет evidence-ссылок на конкретные сообщения/действия; возможны false positive/false negative.
+- **Vision — только mock:** `get_vision_provider()` принимает только `mock`; реальный VQA не подключён. Ответ не анализирует пиксели.
+- **LLM — только mock:** `get_llm_provider()` принимает только `mock`.
+- **Health поверхностный:** не проверяет БД/очереди/внешние зависимости/файловое хранилище; возвращает константу `status="ok"`.
+- **CORS:** один origin из настройки `frontend_origin` (по умолчанию `http://localhost:5173`).
+- **Нет audit log / request_id / API versioning (`/v1`)**.
+- **`/api/health` без response_model** (контракт задаётся только кодом handler'а).
+
+---
+
+## Расхождения с целевым API из ТЗ
+
+Ниже — расхождения фактического кода с целевым/ранее документированным контрактом (`docs/api.md` до перезаписи, требования AGENTS/TЗ, отражённые в `docs/audit/API_INVENTORY.md`).
+
+| Требование / целевой контракт | Текущее состояние (факт) |
+|---|---|
+| Единый envelope ошибок `{error:{code,message,details}}` | FastAPI default `{"detail": ...}`; кастомных handler'ов нет. |
+| `POST /api/sessions` (создание сессии) | Фактически `POST /api/sessions/start` с телом `{case_id}`. |
+| `POST /api/sessions/{id}/turn` с `type=message|action` | Фактически два endpoint'а: `/message` (`ChatMessage`) и `/action` (`ActionRequest`). |
+| `POST /api/sessions/{id}/complete` + `GET /api/sessions/{id}/debrief` | Фактически завершение и выдача отчёта совмещены в `POST /api/sessions/{id}/debrief` (возвращает `ScoreReport`, не `debrief_id`). |
+| Модель сессии с `user_id/mode/state.turn_index/revealed_fact_ids/...` | Фактически `SessionState`: `session_id, case_id, status, started_at, updated_at, messages, actions_taken, red_flags_triggered, available_actions, vitals`. |
+| `CasePublic/Case` с `briefing/patient/vitals/disclaimer` как в старом docs | Фактически `CasePublic` содержит `patient_card(PatientCardPublic)`, `learning_goals`, `actions`; нет `briefing/patient/vitals` верхнего уровня. |
+| `/api/health` с `app_env/version/timestamp/components` | Фактически `status/service/llm_provider/vision_provider/models_count/mode/edition/clinic_enabled`. |
+| `/api/models` как каталог с `integrated_mock/candidate/planned` и полями snake_case из ТЗ | Структура `ModelInfo` совпадает по смыслу с кодом, но набор полей/значений отличается от старого docs (например `modality` literal, `deployment` literal, `source_url` nullable). |
+| Auth/RBAC/resource scope на защищённых endpoint'ах | Отсутствует полностью. |
+| Владелец/версия/схема состояния сессии | Нет `owner/user_id`, `version`, `state_schema_version`, audit. |
+| ScoreReport с evidence/привязкой к событиям | `ScoreItem` содержит только `criterion/max_points/points/passed/comment`; evidence нет. |
+| Ошибки 401/403/409/429/503 по контракту | Фактически используются 400/404/413/415/422/500 (и 422 от FastAPI валидации). |
+
+---
+
+## Примеры curl (локальный запуск)
+
+Базовый URL: `http://127.0.0.1:8000`
+
+```bash
+# Health
+curl -s http://127.0.0.1:8000/api/health
+
+# Список кейсов
+curl -s http://127.0.0.1:8000/api/cases
+
+# Публичная карточка кейса
+curl -s http://127.0.0.1:8000/api/cases/nursing-chest-pain-01
+
+# Старт сессии
+curl -s -X POST http://127.0.0.1:8000/api/sessions/start \
+  -H "Content-Type: application/json" \
+  -d '{"case_id":"nursing-chest-pain-01"}'
+
+# Получить состояние сессии (подставить SESSION_ID)
+curl -s http://127.0.0.1:8000/api/sessions/<SESSION_ID>
+
+# Отправить сообщение студента
+curl -s -X POST http://127.0.0.1:8000/api/sessions/<SESSION_ID>/message \
+  -H "Content-Type: application/json" \
+  -d '{"role":"student","content":"Здравствуйте, где именно болит и как давно?"}'
+
+# Зафиксировать действие
+curl -s -X POST http://127.0.0.1:8000/api/sessions/<SESSION_ID>/action \
+  -H "Content-Type: application/json" \
+  -d '{"action_id":"measure_vitals","note":"Проверяю давление и сатурацию"}'
+
+# Завершить сессию и получить черновой разбор
+curl -s -X POST http://127.0.0.1:8000/api/sessions/<SESSION_ID>/debrief
+
+# Реестр моделей
+curl -s http://127.0.0.1:8000/api/models
+
+# Vision-анализ (multipart/form-data)
+curl -s -X POST http://127.0.0.1:8000/api/vision/analyze \
+  -F "file=@./sample.jpg;type=image/jpeg" \
+  -F "question=Есть ли признаки тревоги на изображении?"
+```

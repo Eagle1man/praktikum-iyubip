@@ -1,0 +1,754 @@
+﻿/* Debrief page - report sheet / draft, engineering style. */
+
+.debrief-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-6);
+  padding-bottom: var(--sp-8);
+  max-width: 1180px;
+}
+
+/* Header */
+.debrief-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-6);
+  padding-bottom: var(--sp-5);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.debrief-header__main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.debrief-kicker {
+  margin: 0;
+  color: var(--primary);
+}
+
+.debrief-title {
+  margin: 0;
+  font-size: var(--fs-4xl);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--ls-tight);
+  color: var(--ink-1);
+}
+
+.debrief-case-title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  color: var(--ink-2);
+  line-height: var(--lh-snug);
+}
+
+.debrief-meta {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  letter-spacing: 0.02em;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.debrief-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-shrink: 0;
+  padding-top: var(--sp-1);
+}
+
+/* Draft callout */
+.debrief-callout {
+  display: flex;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
+  border: 1px solid var(--line-2);
+  background: var(--surface-1);
+}
+
+.debrief-callout__marker {
+  width: 3px;
+  flex-shrink: 0;
+  align-self: stretch;
+  background: var(--line-3);
+}
+
+.debrief-callout__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.debrief-callout__title {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-1);
+  letter-spacing: 0.01em;
+}
+
+.debrief-callout__text {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--ink-2);
+  max-width: 78ch;
+}
+
+.debrief-callout--warning {
+  border-color: rgba(242, 178, 76, 0.35);
+  background: var(--warning-soft);
+}
+.debrief-callout--warning .debrief-callout__marker {
+  background: var(--warning);
+}
+.debrief-callout--warning .debrief-callout__title {
+  color: var(--accent);
+}
+
+.debrief-callout--neutral {
+  border-color: var(--line-2);
+  background: var(--surface-1);
+}
+.debrief-callout--neutral .debrief-callout__marker {
+  background: var(--info);
+}
+.debrief-callout--neutral .debrief-callout__title {
+  color: var(--ink-1);
+}
+
+/* Summary */
+.debrief-summary {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: var(--sp-6);
+  align-items: stretch;
+}
+
+.debrief-summary__ring-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+}
+
+.debrief-block-label {
+  margin: 0;
+}
+
+.debrief-ring-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-4) 0;
+}
+
+.debrief-ring-note {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--ink-3);
+  border-top: 1px solid var(--line-1);
+  padding-top: var(--sp-3);
+}
+
+.debrief-ring-note__mark {
+  color: var(--ink-4);
+  flex-shrink: 0;
+}
+
+.debrief-summary__details {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  padding: var(--sp-5);
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+  min-width: 0;
+}
+
+.debrief-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+
+.debrief-summary-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line-1);
+  min-width: 0;
+}
+
+.debrief-summary-text__label {
+  margin: 0;
+  font: 600 var(--fs-xs) / 1.2 var(--font-mono);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.debrief-summary-text__body {
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: 1.7;
+  color: var(--ink-2);
+  max-width: 78ch;
+  white-space: pre-wrap;
+}
+
+/* Criteria table */
+.debrief-criteria-panel .panel__body {
+  padding: 0;
+}
+
+.debrief-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.debrief-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-sm);
+}
+
+.debrief-table th,
+.debrief-table td {
+  padding: var(--sp-4);
+  vertical-align: top;
+  border-bottom: 1px solid var(--line-1);
+  text-align: left;
+}
+
+.debrief-table thead th {
+  font: 600 var(--fs-xs) / 1.2 var(--font-mono);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-3);
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--line-2);
+  white-space: nowrap;
+}
+
+.debrief-table tbody tr:last-child td,
+.debrief-table tbody tr:last-child th {
+  border-bottom: none;
+}
+
+.debrief-col-criterion { width: 28%; }
+.debrief-col-score { width: 24%; min-width: 180px; }
+.debrief-col-status { width: 14%; white-space: nowrap; }
+.debrief-col-comment { width: 34%; }
+
+.debrief-criterion-cell {
+  font-weight: 500;
+  color: var(--ink-1);
+}
+
+.debrief-criterion-name {
+  display: block;
+  line-height: 1.5;
+}
+
+.debrief-score-cell__inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-width: 240px;
+}
+
+.debrief-meter {
+  width: 100%;
+}
+
+.debrief-score-value {
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.debrief-status-cell {
+  white-space: nowrap;
+}
+
+.debrief-comment {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.65;
+  color: var(--ink-2);
+}
+
+.debrief-comment--empty {
+  color: var(--ink-4);
+}
+
+.debrief-evidence {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--fs-2xs);
+  line-height: 1.6;
+  color: var(--ink-4);
+  word-break: break-word;
+}
+
+.debrief-evidence__label {
+  color: var(--ink-3);
+}
+
+/* Mobile criterion cards (hidden on desktop) */
+.debrief-criteria-cards {
+  display: none;
+}
+
+.debrief-criterion-card {
+  padding: var(--sp-4);
+  border-bottom: 1px solid var(--line-1);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.debrief-criterion-card:last-child {
+  border-bottom: none;
+}
+
+.debrief-criterion-card__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.debrief-criterion-card__title {
+  margin: 0;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink-1);
+}
+
+.debrief-criterion-card__score {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-width: 320px;
+}
+
+/* Explanation */
+.debrief-explain {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  padding-top: var(--sp-2);
+}
+
+.debrief-explain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+
+.debrief-explain-item {
+  display: flex;
+  gap: var(--sp-4);
+  padding: var(--sp-4);
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+  min-width: 0;
+}
+
+.debrief-explain-num {
+  flex-shrink: 0;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--primary);
+  letter-spacing: 0.04em;
+  padding-top: 2px;
+}
+
+.debrief-explain-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.debrief-explain-heading {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-1);
+  line-height: 1.4;
+}
+
+.debrief-explain-text {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: 1.65;
+  color: var(--ink-3);
+}
+
+/* Footer note */
+.debrief-footer-note {
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--line-1);
+}
+
+.debrief-footer-note__text {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-4);
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.debrief-footer-note__sep {
+  color: var(--ink-4);
+  margin: 0 var(--sp-2);
+}
+
+/* Responsive */
+@media (max-width: 1100px) {
+  .debrief-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 900px) {
+  .debrief-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .debrief-summary__ring-card {
+    align-items: center;
+  }
+
+  .debrief-ring-note {
+    align-self: stretch;
+  }
+
+  .debrief-explain-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  .debrief-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-4);
+  }
+
+  .debrief-actions {
+    width: 100%;
+    padding-top: 0;
+  }
+
+  .debrief-title {
+    font-size: var(--fs-3xl);
+  }
+
+  .debrief-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-3);
+  }
+
+  /* Table -> cards */
+  .debrief-table-wrap {
+    display: none;
+  }
+
+  .debrief-criteria-cards {
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 480px) {
+  .debrief-page {
+    gap: var(--sp-5);
+  }
+
+  .debrief-title {
+    font-size: var(--fs-2xl);
+  }
+
+  .debrief-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .debrief-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .debrief-actions .btn,
+  .debrief-actions a.btn {
+    width: 100%;
+    justify-content: center;
+    min-height: 44px; /* тап-таргет: минимум 44px */
+  }
+
+  .debrief-callout {
+    padding: var(--sp-3) var(--sp-4);
+  }
+
+  .debrief-criterion-card {
+    padding: var(--sp-3);
+  }
+
+  .debrief-summary__ring-card,
+  .debrief-summary__details {
+    padding: var(--sp-4);
+  }
+}
+
+@media (max-width: 360px) {
+/* Адаптивная правка для мобильного экрана. */
+  .debrief-stats {
+    grid-template-columns: 1fr;
+  }
+  .debrief-meta {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+}
+
+/* Print */
+@media print {
+  @page {
+    margin: 14mm 12mm;
+    size: A4;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    color: #000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Hide shell chrome */
+  .shell-rail,
+  .shell-mobile-bar,
+  .shell-topbar,
+  .shell-footer,
+  .shell-banners,
+  .shell-drawer,
+  .shell-drawer-overlay,
+  .skip-link,
+  .debrief-actions {
+    display: none !important;
+  }
+
+  .app-shell {
+    display: block !important;
+    background: #fff !important;
+    min-height: auto !important;
+  }
+
+  .shell-main-wrap {
+    background: #fff !important;
+  }
+
+  .shell-content {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .debrief-page {
+    max-width: none;
+    gap: 16pt;
+    padding: 0;
+    color: #000;
+    background: #fff;
+  }
+
+  .debrief-header {
+    border-bottom: 1px solid #000;
+    padding-bottom: 10pt;
+  }
+
+  .debrief-kicker,
+  .debrief-meta,
+  .debrief-case-title,
+  .debrief-summary-text__body,
+  .debrief-comment,
+  .debrief-explain-text,
+  .debrief-ring-note,
+  .debrief-footer-note__text,
+  .debrief-evidence,
+  .debrief-evidence__label {
+    color: #222 !important;
+  }
+
+  .debrief-title,
+  .debrief-criterion-name,
+  .debrief-criterion-card__title,
+  .debrief-explain-heading,
+  .debrief-callout__title,
+  .debrief-summary-text__label {
+    color: #000 !important;
+  }
+
+  .debrief-callout,
+  .debrief-summary__ring-card,
+  .debrief-summary__details,
+  .debrief-explain-item,
+  .debrief-criterion-card,
+  .panel,
+  .card {
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+
+  .debrief-callout--warning,
+  .debrief-callout--neutral {
+    border: 1px solid #444 !important;
+    background: #fff !important;
+  }
+
+  .debrief-callout__marker {
+    background: #000 !important;
+  }
+
+  .debrief-summary {
+    grid-template-columns: 220px 1fr;
+    gap: 12pt;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .debrief-stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8pt;
+  }
+
+  .debrief-table-wrap {
+    display: block !important;
+    overflow: visible !important;
+  }
+
+  .debrief-criteria-cards {
+    display: none !important;
+  }
+
+  .debrief-table {
+    font-size: 9pt;
+  }
+
+  .debrief-table th,
+  .debrief-table td {
+    padding: 6pt 8pt;
+    border-bottom: 1px solid #666 !important;
+    color: #000 !important;
+  }
+
+  .debrief-table thead th {
+    background: #f2f2f2 !important;
+    color: #000 !important;
+    border-bottom: 1px solid #000 !important;
+  }
+
+  .debrief-row {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .debrief-explain {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .debrief-explain-list {
+    grid-template-columns: 1fr;
+    gap: 8pt;
+  }
+
+  .debrief-explain-item {
+    break-inside: avoid;
+    page-break-inside: avoid;
+    border: 1px solid #666 !important;
+  }
+
+  /* Make ring/meters readable in B/W */
+  .ring__track {
+    stroke: #bbb !important;
+  }
+  .ring__fill {
+    stroke: #000 !important;
+  }
+  .ring__label,
+  .ring__center {
+    color: #000 !important;
+  }
+
+  .meter__track {
+    background: #e5e5e5 !important;
+    border: 1px solid #666 !important;
+    box-shadow: none !important;
+  }
+  .meter__fill {
+    background: #333 !important;
+  }
+
+  .badge {
+    border: 1px solid #444 !important;
+    background: #fff !important;
+    color: #000 !important;
+    box-shadow: none !important;
+  }
+
+  .stat__label,
+  .stat__hint,
+  .stat__unit {
+    color: #333 !important;
+  }
+  .stat__value,
+  .stat__number {
+    color: #000 !important;
+  }
+
+  .debrief-footer-note {
+    border-top: 1px solid #666 !important;
+  }
+
+  a {
+    color: #000 !important;
+    text-decoration: none !important;
+  }
+}
+/* Ячейки таблицы разбора: балл и комментарий.
+   Раньше стилизовались только внутренние элементы, из-за чего
+   колонка балла переносилась по словам, а комментарий распирал таблицу. */
+.debrief-score-cell,
+.debrief-comment-cell {
+  vertical-align: top;
+}
+
+.debrief-score-cell {
+  white-space: nowrap;
+}
+
+.debrief-comment-cell {
+  min-width: 0;
+}
