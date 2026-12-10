@@ -1,34 +1,102 @@
 # API — «ПрактикУМ» (фактический контракт)
 
 **Дата актуализации:** 2026-12-10  
-**Статус:** соответствует коммиту-состоянию ветки feat/redesign-engineering, verifed by code reading.
+**Статус:** соответствует состоянию после P1 (персистентность, аутентификация, единый формат контента).
 
 Документ описывает **фактическое** поведение backend по коду (`backend/app/main.py`, `backend/app/api/*.py`, `backend/app/models/schemas.py`, `backend/app/services/*`, `backend/app/providers/*`, `backend/app/config.py`). Если поведение в коде не задано явно, указано «в коде не указано».
 
-## Базовые сведения
+## Базовые правила
 
 - Базовый префикс: `/api` (роутеры подключаются в `create_app()` с `prefix="/api"`).
 - Формат JSON: `application/json; charset=utf-8` (FastAPI по умолчанию).
 - Формат ошибок: FastAPI по умолчанию — `{"detail": ...}` (кастомных exception handler'ов нет). Единый envelope `{ "error": { ... } }` **не используется**.
-- Аутентификация/авторизация: отсутствует (нет security-схем, зависимостей auth/RBAC, проверки владельца ресурса).
+- Аутентификация/авторизация: серверные сессии в HttpOnly-cookie + CSRF double-submit + роли (student/teacher/methodist/admin) и проверка владения сессией. См. раздел «Аутентификация» и `docs/SECURITY.md`.
 - CORS: `allow_origins=[settings.frontend_origin]`, `allow_credentials=True`, `allow_methods=["*"]`, `allow_headers=["*"]`. Значение `frontend_origin` по умолчанию: `http://localhost:5173` (`backend/app/config.py`).
 - Конфигурация (по умолчанию): `llm_provider="mock"`, `vision_provider="mock"`, `app_name="Praktikum IYuBIP Backend"`, `app_edition="campus"`, `clinic_enabled=False`, `debug=False`. Значения читаются из `.env` / окружения (pydantic-settings, `extra="ignore"`).
+- Конфигурация auth (`backend/app/config.py`): `auth_cookie_secure` (по умолчанию `false` для localhost), `auth_session_ttl_hours` (по умолчанию `12`), `database_url`.
+
+## Аутентификация
+
+> Раздел описывает **реализованное в P1** поведение (`backend/app/api/auth.py`, `backend/app/core/deps.py`). Правила проекта: `docs/plan/P1_CONTRACT.md`, ADR-0002.
+
+### Эндпоинты
+
+| Метод | Путь | Тело запроса | Ответ | Назначение |
+|---|---|---|---|---|
+| POST | `/api/auth/login` | `{ "email": string, "password": string }` | `200` + `UserPublic`, Set-Cookie (`praktikum_sid`, `praktikum_csrf`) | Вход. Проверяет учётную запись и пароль, создаёт серверную сессию. |
+| POST | `/api/auth/logout` | — (пустое тело) | `204 No Content`, очищает cookies | Выход. Отзывает текущую auth-сессию (серверная сторона). |
+| GET | `/api/auth/me` | — | `200` + `UserPublic` | Текущий аутентифицированный пользователь. |
+
+`UserPublic` (публичный профиль, без секретов): поля `id`, `email`, `display_name`, `role`, `is_active` (`backend/app/models/schemas.py`; **без** `password_hash`).
+
+### Cookie-схема
+
+| Cookie | HttpOnly | SameSite | Читает JS | Назначение |
+|---|---:|---|---:|---|
+| `praktikum_sid` | да | `lax` | нет | Токен серверной сессии (opaque). В БД хранится только SHA-256 хэш токена. |
+| `praktikum_csrf` | нет | `lax` | да (для чтения значения и отправки в заголовке) | Значение для double-submit CSRF. |
+
+Параметры (`config.py`): `auth_cookie_secure` (по умолчанию `false` для localhost), `auth_session_ttl_hours` (по умолчанию `12`).
+
+### CSRF
+
+- Механизм: double-submit cookie.
+- Заголовок: `X-CSRF-Token`.
+- Требуется для `POST`, `PUT`, `PATCH`, `DELETE`.
+- Исключение: `POST /api/auth/login` (CSRF не требуется).
+- Проверка: значение `X-CSRF-Token` должно совпадать со значением cookie `praktikum_csrf`; при несовпадении/отсутствии — `403`.
+- Перед каждым state-changing запросом фронтенд читает `praktikum_csrf` и отправляет его в `X-CSRF-Token`.
+
+### Коды ошибок (auth/RBAC)
+
+| Код | Когда |
+|---:|---|
+| 401 | Нет валидной сессии / сессия истекла / отозвана / неактивный пользователь. |
+| 403 | Нет роли/права на операцию **или** не пройдена CSRF-проверка. |
+| 404 | Объект не существует **или** недоступен текущему пользователю (намеренно не раскрываем существование чужого объекта). |
+| 409 | Зарезервирован под конфликт состояния; в P1 не используется. |
+| 422 | Ошибка валидации тела/параметров. |
+
+Формат тела ошибки — стандартный FastAPI `{"detail": ...}` (без envelope).
+
+### Матрица доступа по эндпоинтам (реализовано в P1)
+
+Публичные (без входа): `GET /api/health`, `GET /api/models`, `POST /api/auth/login`.
+
+Все остальные эндпоинты требуют аутентифицированной сессии:
+
+| Эндпоинт | Auth | Дополнительное ограничение (P1) |
+|---|---|---|
+| `GET /api/health` | нет | публичный |
+| `GET /api/models` | нет | публичный (каталог моделей) |
+| `POST /api/auth/login` | нет | публичный; rate limit — не входит в P1 |
+| `POST /api/auth/logout` | да | только своя auth-сессия |
+| `GET /api/auth/me` | да | только свой профиль |
+| `GET /api/cases` | да | любой аутентифицированный пользователь |
+| `GET /api/cases/{case_id}` | да | кейс в scope пользователя |
+| `POST /api/sessions/start` | да | `owner = current user`; привязка к разрешённому кейсу |
+| `GET /api/sessions/{session_id}` | да | владелец; teacher — только если `teacher_can_view` (связь `teacher_students`); admin — да; иначе `404` |
+| `POST /api/sessions/{session_id}/message` | да | владелец сессии |
+| `POST /api/sessions/{session_id}/action` | да | владелец сессии |
+| `POST /api/sessions/{session_id}/debrief` | да | владелец, teacher по связи `teacher_students`, admin |
+| `POST /api/vision/analyze` | да | аутентифицированный пользователь; лимиты/rate limit — не входит в P1 |
+
+Примечание: `POST /api/auth/logout`, `POST /api/sessions/*/message|action|debrief` и другие state-changing вызовы требуют заголовок `X-CSRF-Token` (кроме `/api/auth/login`).
 
 ## Сводка эндпоинтов (10)
 
-| Метод | Путь | Тег | Назначение | Response model (код) |
-|---|---|---|---|---|
-| GET | `/api/health` | health | Проверка состояния сервиса и выбранных провайдеров | `dict[str, object]` (без `response_model`) |
-| GET | `/api/cases` | cases | Список кейсов (публичная краткая карточка) | `list[CaseSummary]` |
-| GET | `/api/cases/{case_id}` | cases | Публичная карточка кейса для студента | `CasePublic` |
-| POST | `/api/sessions/start` | sessions | Создать учебную сессию по кейсу | `SessionState` |
-| GET | `/api/sessions/{session_id}` | sessions | Получить текущее состояние сессии | `SessionState` |
-| POST | `/api/sessions/{session_id}/message` | sessions | Отправить сообщение студента, получить ответ пациента | `SessionState` |
-| POST | `/api/sessions/{session_id}/action` | sessions | Зафиксировать действие студента в сценарии | `SessionState` |
-| POST | `/api/sessions/{session_id}/debrief` | sessions | Завершить сессию и получить черновой разбор/оценку | `ScoreReport` |
-| GET | `/api/models` | models | Реестр моделей/провайдеров (каталог) | `list[ModelInfo]` |
-| POST | `/api/vision/analyze` | vision | Предварительный VQA-ответ по учебному изображению | `VisionResult` |
-
+| Метод | Путь | Тег | Назначение | Response model (код) | Доступ (P1, контракт) |
+|---|---|---|---|---|---|
+| GET | `/api/health` | health | Проверка состояния сервиса и выбранных провайдеров | `dict[str, object]` (без `response_model`) | публичный |
+| GET | `/api/cases` | cases | Список кейсов (публичная краткая карточка) | `list[CaseSummary]` | auth |
+| GET | `/api/cases/{case_id}` | cases | Публичная карточка кейса для студента | `CasePublic` | auth + scope |
+| POST | `/api/sessions/start` | sessions | Создать учебную сессию по кейсу | `SessionState` | auth (owner=self) |
+| GET | `/api/sessions/{session_id}` | sessions | Получить текущее состояние сессии | `SessionState` | auth + owner/teacher_can_view |
+| POST | `/api/sessions/{session_id}/message` | sessions | Отправить сообщение студента, получить ответ пациента | `SessionState` | auth + owner |
+| POST | `/api/sessions/{session_id}/action` | sessions | Зафиксировать действие студента в сценарии | `SessionState` | auth + owner |
+| POST | `/api/sessions/{session_id}/debrief` | sessions | Завершить сессию и получить черновой разбор/оценку | `ScoreReport` | auth + owner |
+| GET | `/api/models` | models | Реестр моделей/провайдеров (каталог) | `list[ModelInfo]` | публичный |
+| POST | `/api/vision/analyze` | vision | Предварительный VQA-ответ по учебному изображению | `VisionResult` | auth |
 ---
 
 ## 1. Health
@@ -812,7 +880,7 @@ curl -s -X POST http://127.0.0.1:8000/api/vision/analyze \
 | Auth/RBAC/resource scope на защищённых endpoint'ах | Отсутствует полностью. |
 | Владелец/версия/схема состояния сессии | Нет `owner/user_id`, `version`, `state_schema_version`, audit. |
 | ScoreReport с evidence/привязкой к событиям | `ScoreItem` содержит только `criterion/max_points/points/passed/comment`; evidence нет. |
-| Ошибки 401/403/409/429/503 по контракту | Фактически используются 400/404/413/415/422/500 (и 422 от FastAPI валидации). |
+| Ошибки 401/403 по контракту | Используются: 401 (нет сессии), 403 (нет прав или CSRF), 404 (объект недоступен), 400/409/413/415/422/500 по ситуации. |
 
 ---
 

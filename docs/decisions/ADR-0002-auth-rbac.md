@@ -1,10 +1,27 @@
 # ADR-0002: Аутентификация, RBAC и доступ к ресурсам
 
-- Статус: предложено, требует утверждения владельцем проекта/заказчиком.
-- Дата: 2026-12-10.
+- Статус: принято и реализовано в P1 (2026-12-10); решение принимал координатор в рамках P1, требует подтверждения владельцем проекта/заказчиком.
+- Дата предложения: 2026-12-10. Дата фактической реализации: 2026-12-10.
 - Ветка/контекст: `feat/redesign-engineering`, задача P1 (безопасность и приватность).
 - Основание: ТЗ «ПрактикУМ+ 2.0» §0.4, §4.1, §4.2, §4.4, §4.5, §4.7, §5.2, §6.1–6.6, §14.2, §14.4; `docs/audit/API_INVENTORY.md`; `docs/decisions/ADR-0001-project-baseline.md`; `docs/decisions/OPEN_DECISIONS.md`.
-- Зона ADR: только решение по AuthN/AuthZ/RBAC/audit-модели и миграции. Код не меняется в рамках этого ADR.
+- Зона ADR: решение по AuthN/AuthZ/RBAC/audit-модели и его фактическая реализация в P1.
+
+## Что реализовано фактически (P1, 2026-12-10)
+
+Реализовано (принято в рамках P1, требует подтверждения владельцем):
+
+- Локальные учётные записи + серверные auth-сессии в HttpOnly-cookie (`praktikum_sid`) и double-submit CSRF (`praktikum_csrf` + `X-CSRF-Token`): `backend/app/api/auth.py`, `backend/app/core/deps.py`, `backend/app/core/security.py`.
+- Роли `student|teacher|methodist|admin`, проверка текущего пользователя и ролей, owner/scope-доступ к учебным сессиям (студент — только свои; teacher — свои и привязанных студентов через `teacher_students`; admin — все; methodist — не получает доступ к чужим сессиям по умолчанию): `backend/app/core/deps.py`, `backend/app/repositories/users.py`.
+- Auth endpoints: `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` (`backend/app/api/auth.py`). Публично по контракту P1 остаются только `GET /api/health`, `GET /api/models`, `POST /api/auth/login` (см. `docs/plan/P1_CONTRACT.md`).
+- Персистентность пользователей/auth-сессий/аудита/связей teacher-student в БД: `backend/app/db/models.py` (`users`, `auth_sessions`, `audit_events`, `teacher_students`), `backend/app/db/session.py`, `backend/app/repositories/auth.py`, `backend/app/repositories/audit.py`, `backend/app/repositories/users.py`.
+- Аудит фиксирует события входа (успех/неуспех) и выхода без паролей/токенов (`backend/app/api/auth.py`, `backend/app/repositories/audit.py`).
+
+Отклонения от первоначального предложения:
+
+- **Хеширование пароля:** вместо Argon2id (предпочтение ADR/TЗ) используется stdlib `hashlib.scrypt` (формат `scrypt$n$r$p$salt$hash`, параметры RFC 7914: `n=2**14, r=8, p=1`, `dklen=32`) — `backend/app/core/security.py`. Причина: air-gapped установка, внешние wheel'ы/зависимости недоступны, а `hashlib.scrypt` есть в stdlib Python 3.12. Последствия: нет зависимости от `argon2-cffi`; парольная проверка остаётся замедленной и соль случайная; параметры проверяются/ограничиваются в коде (не в конфиге); миграция на Argon2id потребует поддержки двух форматов хеша и плана пере-хеширования при следующем входе; fallback `bcrypt` не внедрялся.
+- **Объём аудита в P1 уже матрицы ADR:** фактически зафиксированы login success/failure и logout; события доменных действий сессий/vision/content/access-admin предусмотрены схемой/контрактом, но полнота их записи должна подтверждаться по коду маршрутов и тестам.
+- **Rate limiting/lockout на вход:** не реализован (есть только выравнивание времени ответа и однотипная ошибка); остаётся открытым риском.
+- **Политика 403/404:** для недоступных/чужих учебных сессий фактически используется `404` (`backend/app/core/deps.py`), что соответствует предложению ADR и не раскрывает существование объекта.
 
 ## Context
 
