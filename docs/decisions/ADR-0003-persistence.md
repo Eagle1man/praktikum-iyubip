@@ -1,11 +1,28 @@
 # ADR-0003: Персистентность сессий и данных (pilot)
 
-- **Статус:** Proposed (требует утверждения владельцем проекта)
-- **Дата:** 2026-12-10
-- **Авторы:** субагент (документ подготовлен по задаче ADR-0003 PERSISTENCE)
-- **Область:** `backend/app/services/case_engine.py`, `backend/app/services/case_store.py`, `backend/app/models/schemas.py`, `backend/app/config.py`, `backend/pyproject.toml`, будущие `backend/app/db/*`, `backend/app/repositories/*`, Alembic
-- **Связанные документы:** ТЗ «ПрактикУМ+ 2.0» §4 (контракты), §5 (модель данных и персистентность), §6 (безопасность/аудит), §13–§14 (задачи/quality gates); `docs/audit/BASELINE_AUDIT.md`; `docs/INFRASTRUCTURE.md`; `.env.example`
+- **Статус:** принято и реализовано в P1 (2026-12-10); решение принимал координатор в рамках P1, требует подтверждения владельцем проекта.
+- **Дата предложения:** 2026-12-10. **Дата фактической реализации:** 2026-12-10.
+- **Авторы:** субагент (документ подготовлен по задаче ADR-0003 PERSISTENCE); фактическая реализация — команда P1.
+- **Область:** `backend/app/db/*`, `backend/app/repositories/*`, `backend/migrations/*`, `backend/alembic.ini`, `backend/app/services/case_engine.py`, `backend/app/services/case_store.py`, `backend/app/config.py`.
+- **Связанные документы:** ТЗ «ПрактикУМ+ 2.0» §4 (контракты), §5 (модель данных и персистентность), §6 (безопасность/аудит), §13–§14 (задачи/quality gates); `docs/audit/BASELINE_AUDIT.md`; `docs/INFRASTRUCTURE.md`; `.env.example`; `docs/plan/P1_CONTRACT.md`.
 - **Примечание по входным документам:** файлы `docs/decisions/ADR-0001-project-baseline.md` и `docs/decisions/OPEN_DECISIONS.md`, указанные в задаче, в репозитории на момент подготовки ADR не найдены (каталог `docs/decisions/` был пустым). Решение опирается на фактический код и ТЗ.
+
+## Что реализовано фактически (P1, 2026-12-10)
+
+Реализовано (принято в рамках P1, требует подтверждения владельцем):
+
+- **Хранилище пилота:** SQLite через SQLAlchemy 2.x async + `aiosqlite` (`backend/app/db/session.py`, `backend/pyproject.toml`). Конфигурация `DATABASE_URL` читается настройками (`backend/app/config.py`, `.env.example`).
+- **Миграции:** Alembic настроен, есть начальная миграция `backend/migrations/versions/0001_initial.py` (`backend/alembic.ini`, `backend/migrations/env.py`). Для тестов/первого запуска предусмотрен `init_db()` (`create_all`).
+- **Схема БД (минимум P1, по контракту):** `users`, `auth_sessions`, `sessions`, `session_messages`, `session_actions`, `session_red_flags`, `score_reports`, `audit_events`, `teacher_students` — `backend/app/db/models.py`. Типы переносимые (JSON, String, DateTime timezone).
+- **Репозитории:** `SessionRepository` (create/get/load/add_message/add_action/add_red_flag/update_status/save_score_report/get_score_report/list_by_user), `UserRepository`, `AuthSessionRepository`, `AuditRepository` — `backend/app/repositories/*.py`.
+- **Персистентность учебных сессий:** сессии/сообщения/действия/red flags/score report сохраняются в БД и переживают перезапуск (критерий P1 из `docs/plan/P1_CONTRACT.md`).
+
+Отклонения от первоначального предложения ADR-0003:
+
+- **Схема проще, чем предложенная в ADR:** фактическая схема следует `docs/plan/P1_CONTRACT.md`, а не полной матрице ADR. В частности: `session_messages`/`session_actions`/`session_red_flags` вместо `messages`/`actions`; `score_reports` хранит `payload` JSON (unique по `session_id`) без `attempt_no/model_id/config_version`; нет `case_version`, `last_event_seq`, `content_packs/content_items/attributions` в БД; `users` содержит `email/display_name` (в ADR — `login`).
+- **Идемпотентность/optimistic locking:** поле `sessions.version` и `state_schema_version` есть в схеме (`backend/app/db/models.py`), но в `SessionRepository` нет проверки ожидаемой версии/`Idempotency-Key` для message/action; это остаётся открытым вопросом (см. OPEN_DECISIONS / риски).
+- **Audit events:** таблица и репозиторий есть, но состав событий уже предложенной матрицы ADR; фактически подтверждены auth login/logout события (см. ADR-0002).
+- **PostgreSQL:** путь масштабирования сохранён на уровне переносимых типов/SQLAlchemy, но отдельный прогон/нагрузочный профиль PostgreSQL в P1 не подтверждён.
 
 ## 1. Контекст (факт по коду)
 

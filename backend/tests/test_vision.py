@@ -16,21 +16,21 @@ MAX_IMAGE_BYTES = 5 * 1024 * 1024
 
 
 def _analyze(
-    client: TestClient,
+    student_client: TestClient,
     *,
     data: bytes = TINY_PNG,
     mime_type: str = "image/png",
     question: str = "Что видно на изображении?",
 ) -> Response:
-    return client.post(
+    return student_client.post(
         "/api/vision/analyze",
         files={"file": ("study.png", data, mime_type)},
         data={"question": question},
     )
 
 
-def test_vision_analyze_success(client: TestClient) -> None:
-    response = _analyze(client)
+def test_vision_analyze_success(student_client: TestClient) -> None:
+    response = _analyze(student_client)
 
     assert response.status_code == 200
     payload = response.json()
@@ -48,27 +48,27 @@ def test_vision_analyze_success(client: TestClient) -> None:
     assert "формулировк" in limitations
 
 
-def test_vision_rejects_wrong_mime_type(client: TestClient) -> None:
-    response = _analyze(client, mime_type="text/plain")
+def test_vision_rejects_wrong_mime_type(student_client: TestClient) -> None:
+    response = _analyze(student_client, mime_type="text/plain")
 
     assert response.status_code == 415
 
 
-def test_vision_rejects_too_large_file(client: TestClient) -> None:
-    response = _analyze(client, data=b"0" * (MAX_IMAGE_BYTES + 1))
+def test_vision_rejects_too_large_file(student_client: TestClient) -> None:
+    response = _analyze(student_client, data=b"0" * (MAX_IMAGE_BYTES + 1))
 
     assert response.status_code == 413
 
 
-def test_vision_rejects_empty_file(client: TestClient) -> None:
-    response = _analyze(client, data=b"")
+def test_vision_rejects_empty_file(student_client: TestClient) -> None:
+    response = _analyze(student_client, data=b"")
 
     assert response.status_code == 400
 
 
 @pytest.mark.parametrize("question", ["", "   ", "вопрос" * 100])
-def test_vision_rejects_invalid_question(client: TestClient, question: str) -> None:
-    response = _analyze(client, question=question)
+def test_vision_rejects_invalid_question(student_client: TestClient, question: str) -> None:
+    response = _analyze(student_client, question=question)
 
     assert response.status_code == 422
 

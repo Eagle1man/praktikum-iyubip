@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import json
 from functools import lru_cache
-from pathlib import Path
 
+from app.config import PROJECT_ROOT
 from app.models.schemas import (
     CaseDetail,
     CasePublic,
@@ -11,7 +11,8 @@ from app.models.schemas import (
     PatientCardPublic,
 )
 
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
+# Единственный источник правды по контенту: каталог репозитория, а не копия в backend.
+DATA_DIR = PROJECT_ROOT / "content" / "cases"
 
 
 @lru_cache(maxsize=1)

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from app.models.schemas import CaseDetail, ScoreItem, ScoreReport, SessionState
 
-
 # Соответствие пунктов чек-листа действиям/ключевым словам в сообщениях студента.
 _ACTION_RULES: dict[str, list[str]] = {
     "c_abc": ["assess_abc"],

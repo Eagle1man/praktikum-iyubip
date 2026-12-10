@@ -47,28 +47,33 @@
 
 | Роль | Что делает сейчас | Чего пока нет |
 |---|---|---|
-| Студент | выбирает кейс, ведёт диалог, выполняет действия, смотрит разбор | личный кабинет, история, прогресс |
-| Преподаватель | проверяет черновик разбора (офлайн, вне системы) | кабинет, утверждение оценки, назначение кейсов |
-| Методист | готовит кейсы в JSON, проверяет схемы | редактор контента, версии, публикация |
-| Администратор | разворачивает локально | RBAC, аудит доступов, мониторинг |
+| Студент | входит в систему, выбирает кейс, ведёт диалог, выполняет действия, смотрит разбор | личный кабинет, история, прогресс |
+| Преподаватель | роль есть в системе (доступ к сессиям привязанных студентов через backend); проверка разбора — по отчёту/вне UI | кабинет преподавателя, утверждение оценки, назначение кейсов |
+| Методист | готовит кейсы в JSON, проверяет схемы | редактор контента, версии, публикация, UI-управление |
+| Администратор | разворачивает локально, управляет пользователями через скрипт/БД; в backend есть роли и аудит событий | полноценный admin-UI, мониторинг, self-service управление |
 
 ## 4. Архитектура
 
 ```text
 Браузер (React + Vite)
-   │  /api
+   │  /api (cookie + CSRF для защищённых эндпоинтов)
    ▼
 FastAPI
+   ├─ /auth         вход/выход/текущий пользователь (публичный: login)
    ├─ /cases        каталог и публичная проекция кейса
    ├─ /sessions     сессия: старт, сообщение, действие, разбор
    ├─ /models       реестр моделей
    ├─ /vision       учебный анализ изображения (mock)
    └─ /health       состояние компонентов
    │
-   ├─ CaseEngine    состояние сессии в памяти, red flags, события
+   ├─ Auth/Deps     cookie-сессия, CSRF, роли, проверка владения сессией
+   ├─ CaseEngine    состояние сессии в БД, red flags, события
    ├─ Scoring       детерминированный черновик оценки
+   ├─ Repositories  users/auth/sessions/audit (SQLAlchemy async)
    ├─ Providers     LLMProvider / VisionProvider (mock | real)
    └─ ModelRegistry карточки моделей и ограничений
+   │
+   └─ SQLite (dev/MVP) / PostgreSQL-совместимая схема через SQLAlchemy + Alembic
 ```
 
 **Режимы:** `LLM_PROVIDER=mock` (по умолчанию, без GPU) и `LLM_PROVIDER=ollama|real` (локальная модель). Переключение — только через `.env`, без `if mock` в бизнес-логике.
@@ -79,36 +84,43 @@ FastAPI
 
 | Слой | Файлы | Ответственность |
 |---|---|---|
-| API | `api/cases.py`, `sessions.py`, `models.py`, `vision.py`, `health.py` | HTTP-контракты, коды ошибок |
-| Схемы | `models/schemas.py` | `CaseSummary`, `CasePublic`, `CaseDetail`, `SessionState`, `ScoreReport`, `ModelInfo`, `VisionResult` |
-| Движок | `services/case_engine.py` | сессии в памяти, сообщения, действия, red flags |
+| API | `api/auth.py`, `cases.py`, `sessions.py`, `models.py`, `vision.py`, `health.py` | HTTP-контракты, коды ошибок, auth/CSRF/зависимости доступа |
+| Схемы | `models/schemas.py` | `CaseSummary`, `CasePublic`, `CaseDetail`, `SessionState`, `ScoreReport`, `ModelInfo`, `VisionResult`, auth-схемы |
+| Движок | `services/case_engine.py` | сессии в БД, сообщения, действия, red flags, разбор |
 | Скоринг | `services/scoring.py` | черновик по чек-листу: действие + ключевые слова |
-| Контент | `services/case_store.py` | загрузка JSON из `backend/app/data`, публичная проекция |
-| Реестр | `services/model_registry.py` | 9 карточек моделей, ограничения, лицензии |
+| Контент | `services/case_store.py` | загрузка JSON из `content/cases`, публичная проекция |
+| Реестр | `services/model_registry.py` | карточки моделей, ограничения, лицензии |
 | Провайдеры | `providers/*` | интерфейсы и mock-реализации LLM и vision |
+| Безопасность | `core/security.py`, `core/deps.py` | пароли (scrypt), токены/хэши, cookie-auth, CSRF, роли/владение сессией |
+| Данные | `db/base.py`, `db/session.py`, `db/models.py`, `repositories/*`, `migrations/*` | SQLAlchemy async, SQLite/PostgreSQL-совместимые модели, Alembic, репозитории users/auth/sessions/audit |
 
-**Важно:** сессии хранятся **в памяти процесса**. Перезапуск backend теряет сессии; горизонтальное масштабирование невозможно без внешнего хранилища (точка расширения №1).
+**Важно:** сессии и служебные данные хранятся в БД (в dev/MVP — SQLite через SQLAlchemy async; схема и миграции ведутся через Alembic). Сессия не теряется при перезапуске backend. Доступ к сессии проверяется на backend (владелец/admin/teacher по связи `teacher_students`).
 
 **Публичность кейса:** `CasePublic` намеренно не содержит `fact_sheet`, `checklist`, `tutor_hints`, `red_flags`. Это проверяется тестами (`backend/tests/test_case_public.py`).
 
-## 6. API-контракт
+## 6. API-эндпоинты
 
-| Метод | Путь | Тело | Ответ |
-|---|---|---|---|
-| GET | `/api/health` | — | статус, провайдеры, режим, число моделей |
-| GET | `/api/cases` | — | `CaseSummary[]` |
-| GET | `/api/cases/{id}` | — | `CasePublic` (без скрытых полей) |
-| POST | `/api/sessions/start` | `{case_id}` | `SessionState` |
-| GET | `/api/sessions/{id}` | — | `SessionState` |
-| POST | `/api/sessions/{id}/message` | `{role:"student", content}` | `SessionState` |
-| POST | `/api/sessions/{id}/action` | `{action_id, note?}` | `SessionState` |
-| POST | `/api/sessions/{id}/debrief` | — | `ScoreReport` (черновик) |
-| GET | `/api/models` | — | `ModelInfo[]` |
-| POST | `/api/vision/analyze` | multipart: `file`, `question` | `VisionResult` |
+Публичные (без входа): `/api/health`, `/api/models`, `/api/auth/login`. Остальные эндпоинты требуют аутентифицированную сессию (cookie `praktikum_sid`) и для изменяющих методов — CSRF-заголовок `X-CSRF-Token` (double-submit с cookie `praktikum_csrf`).
 
-Ограничения vision: `jpeg/png/webp`, ≤ 5 МБ, вопрос 1–500 символов, изображение не сохраняется на диск, ответ помечен `provisional`/`requires_verification`.
+| Метод | Путь | Тело | Ответ | Доступ |
+|---|---|---|---|---|
+| GET | `/api/health` | — | статус, провайдеры, режим, число моделей | публичный |
+| GET | `/api/models` | — | `ModelInfo[]` | публичный |
+| POST | `/api/auth/login` | `{email, password}` | `UserPublic` + установка auth-cookie | публичный |
+| POST | `/api/auth/logout` | — | `204`, отзыв текущей auth-сессии | авторизованный + CSRF |
+| GET | `/api/auth/me` | — | `UserPublic` текущего пользователя | авторизованный |
+| GET | `/api/cases` | — | `CaseSummary[]` | авторизованный |
+| GET | `/api/cases/{id}` | — | `CasePublic` (без скрытых полей) | авторизованный |
+| POST | `/api/sessions/start` | `{case_id}` | `SessionState` | авторизованный + CSRF |
+| GET | `/api/sessions/{id}` | — | `SessionState` (только владелец/доступ по роли) | авторизованный |
+| POST | `/api/sessions/{id}/message` | `{role:"student", content}` | `SessionState` | авторизованный + CSRF |
+| POST | `/api/sessions/{id}/action` | `{action_id, note?}` | `SessionState` | авторизованный + CSRF |
+| POST | `/api/sessions/{id}/debrief` | — | `ScoreReport` (черновик) | авторизованный + CSRF |
+| POST | `/api/vision/analyze` | multipart: `file`, `question` | `VisionResult` | авторизованный + CSRF |
 
-`SessionState` содержит `available_actions` и `vitals` — публичную проекцию сценария для рабочего места студента.
+Ограничения vision: `jpeg/png/webp`, ≤ 5 МБ, максимум 1 500 символов, изображения не хранятся и не логируются, статус всегда `provisional`/`requires_verification`.
+
+`SessionState` содержит `available_actions` и `vitals` — публичную проекцию игровой механики для живого ответа интерфейса.
 
 ## 7. Frontend
 
@@ -148,22 +160,21 @@ FastAPI
 ### 7.3. Demo-режим
 
 При `VITE_DEMO_MODE=true` клиент `api/client.ts` делегирует в `api/demo.ts`: те же функции, но данные — локальные фикстуры, backend не нужен. Это используется для GitHub Pages.
-Три демо-кейса: `nursing-chest-pain-01`, `dentistry-syncope`, `pharmacy-prescription-error`.
+Демо-кейсы берутся из `frontend/src/api/generated-cases.json`, который синхронизируется из `content/cases/*.json` скриптом `scripts/sync_demo_content.mjs` (есть режим проверки `--check`).
 
 ## 8. Данные и контент
 
 | Артефакт | Путь | Формат | Примечание |
 |---|---|---|---|
-| Редакционные кейсы | `content/cases/*.json` | `id`, `level`, `patient`, `vitals`, `fact_sheet`, `red_flags`, `actions`, `script_hints` | исходный контент методиста |
-| Runtime-кейсы backend | `backend/app/data/*.json` | `case_id`, `difficulty`, `patient_card`, `learning_goals`, `checklist`, `tutor_hints` | то, что реально отдаёт API |
-| Чек-листы | `content/checklists/*.checklist.json` | `case_id`, `items[]` | критерии оценки |
+| Кейсы (источник истины) | `content/cases/*.json` | кейс в формате `CaseDetail` (patient_card, vitals, fact_sheet, actions, checklist, red_flags и др.) | единый источник для backend и для синхронизации demo |
+| Чек-листы (внешние/материалы) | `content/checklists/*.checklist.json` | `case_id`, `items[]` | материалы по чек-листам; runtime-проверка кейсов опирается на поля кейса в `content/cases` |
 | Рубрика | `content/rubric.md` | Markdown | общие критерии |
 | Атлас | `frontend/src/explain/diagrams/*.ts` | `DiagramDoc` | 6 схем: сердце, лёгкие, зуб, таз, рецептурный бланк, архитектура |
-| Demo-фикстуры | `frontend/src/api/demo.ts` | TypeScript | обслуживают статическую сборку |
+| Demo-данные | `frontend/src/api/generated-cases.json` + `frontend/src/api/demo.ts` | JSON + TypeScript | demo читает сгенерированный JSON; синхронизация из `content/cases` скриптом |
 
-### 8.1. Известный разрыв (важно для новых функций)
+### 8.1. Источник контента (после P1)
 
-Сейчас **нет единого конвейера контента**: `content/cases` (редакционный формат) и `backend/app/data` (runtime-формат) различаются схемой, и в backend лежит только один кейс (`nursing_chest_pain.json`), тогда как демо-фронтенд использует три фикстуры. Любая функция, зависящая от контента, должна сначала решить, какой источник считать истиной.
+Единый источник контента кейсов — `content/cases/*.json`. Backend загружает кейсы из этого каталога (`backend/app/services/case_store.py`), а demo-контент синхронизируется скриптом `scripts/sync_demo_content.mjs` (проверка — `--check`). Перед изменениями контента используется `scripts/validate_content.py`.
 
 ### 8.2. Инструменты качества
 
@@ -204,7 +215,8 @@ FastAPI
 
 - только синтетические данные; PII реальных пациентов запрещены;
 - изображения vision обрабатываются в памяти и не сохраняются;
-- логи — идентификаторы и статусы, без текстов документов и диалогов;
+- логи/аудит — идентификаторы и статусы/метаданные, без текстов документов, паролей, токенов и содержимого учебных сообщений;
+- доступ к защищённым API ограничен cookie-сессией и проверкой ролей/владения сессией; изменяющие запросы защищены CSRF;
 - локальность по умолчанию, облачные вызовы запрещены;
 - клинический контур выключен флагом `CLINIC_FEATURE_ENABLED=false`;
 - в интерфейсе постоянный дисклеймер (Layout) и явные предупреждения на разборе и vision.
@@ -213,38 +225,42 @@ FastAPI
 
 **Работает:**
 
-- 1 кейс в backend + 3 демо-фикстуры;
+- кейсы загружаются из `content/cases/*.json` (единый источник); demo-данные синхронизируются скриптом;
 - mock LLM и mock vision;
-- сессии в памяти, детерминированный черновик разбора;
+- сессии, сообщения, действия, red flags и черновик разбора сохраняются в БД (SQLite в dev/MVP, SQLAlchemy async + Alembic);
+- аутентификация по логину/паролю, cookie-сессия, CSRF, роли (`student/teacher/methodist/admin`), проверка владения сессией, аудит событий;
 - реестр моделей, health, публичная проекция кейса;
-- backend: 29 тестов зелёные;
-- frontend: `tsc` без ошибок, обе сборки (обычная и demo) проходят;
-- атлас из 6 схем, включая новую «Дыхательную систему»;
+- frontend: есть экран входа; demo-режим без backend сохраняется;
+- атлас из 6 схем, включая «Дыхательную систему»;
 - тёмный инженерный интерфейс, мобильная версия, печать разбора, горячие клавиши, reduced-motion.
 
 **Не работает / отсутствует:**
 
 - реальные модели (Ollama/vLLM) не подключены;
-- нет БД: сессии и контент — файлы и память;
-- нет аутентификации, ролей и кабинета преподавателя;
+- нет rate limiting / lockout, MFA/SSO, self-service управления пользователями;
+- нет полноценного кабинета преподавателя/администратора (UI), хотя роли и проверки доступа в backend есть;
 - нет RAG, голоса, ОСКЭ, аналитики, экспорта в PDF (кроме печати браузера);
-- нет единого конвейера контента (см. 8.1);
+- политика retention/backup и операционные процедуры для БД не оформлены как завершённый контур;
 - клинический контур выключен;
 - атлас требует проверки преподавателями (статус `requires_review`).
+
+## 12.1. Состояние после P1
+
+P1 закрыл базовый контур эксплуатации для локального пилота: единый источник кейсов (`content/cases/*.json`), сохранение сессий/сообщений/действий в БД, аутентификация, роли, проверка владения сессией и аудит событий. Подробный статус, доказательства и оставшиеся риски — в [`docs/P1_STATUS.md`](P1_STATUS.md). Контракт P1 — в [`docs/plan/P1_CONTRACT.md`](plan/P1_CONTRACT.md).
 
 ## 13. Точки расширения
 
 | Новая функция | Куда встраивать | Влияние на API/данные | Риски |
 |---|---|---|---|
-| Кабинет преподавателя | новый раздел frontend + `api/teacher.py`; роли | новые эндпоинты, утверждение разбора | нужен RBAC и аудит |
-| Аутентификация и роли | middleware FastAPI, контекст пользователя | заголовки/токены, `session.owner` | нельзя хранить ПДн в логах |
-| Постоянное хранилище сессий | репозиторий + PostgreSQL/SQLite, миграции | `SessionState` без изменений | перенос с in-memory, конкурентность |
-| RAG по методичкам | `EmbeddingProvider` + pgvector, сервис поиска | новый эндпоинт поиска/цитат | качество, лицензии, разметка источников |
+| Кабинет преподавателя/администратора | новый раздел frontend + API для управления/обзора | новые эндпоинты, утверждение разбора, управление пользователями | RBAC уже есть базовый; нужны UX, аудит действий и careful scope |
+| Rate limiting / lockout / защита входа | middleware/deps auth, настройки | лимиты на login, события аудита, возможно настройки | баланс защиты и UX; не ломать локальный сценарий |
+| Retention/backup/restore для БД | ops-скрипты, документация, политика | регламент хранения audit/session/backup | утечка данных при бэкапах, непроверенный restore |
+| Управление группами/привязками | UI + API поверх `teacher_students` и users | CRUD связей, роли/группы | ошибки доступа, лишнее раскрытие данных |
+| RAG по методичкам | `EmbeddingProvider` + pgvector/локальный индекс, сервис поиска | новый эндпоинт поиска/цитат | качество, лицензии, разметка источников |
 | Голосовой режим | ASR/TTS провайдеры + WebAudio | потоковые эндпоинты или WebSocket | задержка, приватность, шум |
 | ОСКЭ (станции) | новая доменная модель «станция» + таймер | расширение сессии | не выдумывать процедуры |
 | Аналитика обучения | события сессии → агрегаты | анонимные метрики | этика, отсутствие ПДн |
 | Клинический контур | отдельный модуль + флаг `clinic` | отдельные DTO, изоляция | регуляторика, реальные данные запрещены в учебном |
-| Единый конвейер контента | загрузчик/нормализатор `content → runtime` | схема кейса и чек-листа | расхождения форматов |
 | Экспорт PDF/DOCX | серверный рендер или печать | шаблоны, шрифты | кириллица, воспроизводимость |
 | i18n | словарь строк, `lang` | локали в API | медицинская терминология |
 | Мобильное приложение | API как есть, on-device VisionPsy2 | офлайн-кэш | размер моделей, синхронизация |
@@ -267,25 +283,29 @@ FastAPI
 ```text
 backend/
   app/
-    api/            HTTP-роутеры
+    api/            HTTP-роутеры (в т.ч. auth)
+    core/           security/deps (auth, CSRF, роли)
+    db/             SQLAlchemy base/session/models
     models/         Pydantic-схемы
     providers/      интерфейсы и mock LLM/vision
+    repositories/   users/auth/sessions/audit
     services/       движок, скоринг, контент, реестр моделей
-    data/           runtime-кейсы backend
-  tests/            29 тестов
-content/            редакционные кейсы, чек-листы, рубрика
+  migrations/       Alembic
+  tests/            pytest-тесты backend
+content/            кейсы (источник истины), чек-листы, рубрика
 docs/               концепция, архитектура, API, принципы, модели,
-                    инфраструктура, язык/терминология, UI, атлас
+                    инфраструктура, язык/терминология, UI, атлас, P1
 frontend/
   src/
-    api/            client.ts (контракт), demo.ts (фикстуры)
+    api/            client.ts (контракт), demo.ts/generated-cases.json (demo)
+    auth/           клиентская auth-сессия
     components/     Layout, UI-кит, состояния, горячие клавиши
     explain/        движок схем, типы, 6 схем
     motion/         анимации без библиотек
-    pages/          10 страниц + CSS
+    pages/          страницы (в т.ч. Login) + CSS
     styles/         токены, база, печать
   DESIGN_CONTRACT.md
-scripts/            install/start/health, render_atlas, validate_content
+scripts/            install/start/health, render_atlas, validate_content, sync_demo_content
 .github/workflows/  pages.yml (demo на GitHub Pages)
 ```
 

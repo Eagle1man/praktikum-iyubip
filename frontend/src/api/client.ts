@@ -39,8 +39,19 @@ export class ApiError extends Error {
   }
 }
 
-function defaultMessageForStatus(status: number): string {
-  if (status === 400 || status === 422) {
+/** Читает cookie по имени. Нужен для CSRF-токена, который намеренно доступен JS. */
+function readCookie(name: string): string | null {
+  const prefix = `${name}=`;
+  for (const part of document.cookie.split(";")) {
+    const item = part.trim();
+    if (item.startsWith(prefix)) {
+      return decodeURIComponent(item.slice(prefix.length));
+    }
+  }
+  return null;
+}
+
+function defaultMessageForStatus(status: number): string {  if (status === 400 || status === 422) {
     return "Сервер отклонил данные запроса. Проверьте введённые значения.";
   }
   if (status === 401 || status === 403) {
@@ -115,11 +126,22 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const controller = new AbortController();
   const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
+  // Cookie-аутентификация: без credentials браузер не отправит сессионную cookie.
+  // CSRF-токен читаем из cookie и дублируем заголовком (double-submit).
+  const method = (options.method ?? "GET").toUpperCase();
+  const headers = new Headers(options.headers);
+  if (method !== "GET" && method !== "HEAD") {
+    const csrf = readCookie("praktikum_csrf");
+    if (csrf) headers.set("X-CSRF-Token", csrf);
+  }
+
   try {
     let response: Response;
     try {
       response = await fetch(`${API_BASE}${path}`, {
         ...options,
+        headers,
+        credentials: "include",
         signal: controller.signal,
       });
     } catch (error) {

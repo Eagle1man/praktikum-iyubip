@@ -12,11 +12,7 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
-import pytest
-
 from app.config import Settings
-from app.providers.factory import get_llm_provider
-from app.providers.vision_factory import get_vision_provider
 
 # Корень репозитория вычисляем от расположения теста, а не от cwd,
 # чтобы запуск работал одинаково из backend/ и из корня.
@@ -133,7 +129,7 @@ EXECUTABLE_URL_RE = re.compile(
     r"""(?ix)
     \bfetch\s*\(\s*["'`]https?://          # JS fetch на внешний URL
     | \bsrc\s*=\s*["']https?://            # загрузка script/iframe/img/font/media
-    | \bhref\s*=\s*["']https?://           # загрузка stylesheet/font/preload (см. allowlist для якоря)
+    | \bhref\s*=\s*["']https?://           # stylesheet/font/preload (см. allowlist)
     | \burl\(\s*["']?https?://             # CSS/url() загрузка ресурса
     """
 )
@@ -164,7 +160,10 @@ def _is_allowlisted_frontend_url(path: Path, line: str, url: str) -> tuple[bool,
 
     # GitHub-ссылка в Layout.tsx — обычный якорь для клика пользователя.
     # Это не автоматический egress приложения и не загрузка скрипта/стиля/шрифта.
-    if rel == "frontend/src/components/Layout.tsx" and "github.com/eagle1man/praktikum-iyubip" in url_lower:
+    if (
+        rel == "frontend/src/components/Layout.tsx"
+        and "github.com/eagle1man/praktikum-iyubip" in url_lower
+    ):
         return True, "GitHub-ссылка в Layout.tsx (якорь по клику пользователя, не auto-egress)"
 
     # og:url в index.html — метаданные для соцсетей/кроулеров, не runtime fetch.
@@ -233,21 +232,20 @@ def test_frontend_external_urls_are_allowlisted_data_only() -> None:
 # 3. Repo-wide: запрет CDN/шрифтов/аналитики/телеметрии
 # ---------------------------------------------------------------------------
 
-# Маркеры собираем конкатенацией, чтобы сам тест не становился ложным
-# срабатыванием при repo-wide сканировании «сырых» строк.
-BANNED_MARKERS: tuple[str, ...] = (
-    "fonts." + "googleapis",
-    "cdn." + "jsdelivr",
-    "unpkg",
-    "googletagmanager",
-    "google-" + "analytics",
-    "gtag",
-    "yandex" + "-metrika",
-    "mc.yandex",
-    "sentry",
-    "analytics",
-    "telemetry",
-    "plausible" + ".io",
+# Маркеры заданы регулярками, а не подстроками: подстрочный поиск давал ложные
+# срабатывания на идентификаторах (`AtlasEntry` содержит «sentry») и на случайных
+# base64-последовательностях внутри SVG. Проверяем именно признаки использования.
+BANNED_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("fonts.googleapis", re.compile(r"fonts\.googleapis\.com", re.I)),
+    ("cdn.jsdelivr", re.compile(r"cdn\.jsdelivr\.net", re.I)),
+    ("unpkg", re.compile(r"unpkg\.com", re.I)),
+    ("googletagmanager", re.compile(r"googletagmanager\.com|gtag\s*\(", re.I)),
+    ("google-analytics", re.compile(r"google-analytics\.com", re.I)),
+    ("yandex-metrika", re.compile(r"mc\.yandex\.ru|yandex-metrika", re.I)),
+    ("sentry-sdk", re.compile(r"sentry\.io|@sentry/|Sentry\.init|sentry_sdk")),
+    ("analytics", re.compile(r"\banalytics\b", re.I)),
+    ("telemetry", re.compile(r"\btelemetry\b", re.I)),
+    ("plausible", re.compile(r"plausible\.io", re.I)),
 )
 
 # Файлы, которые законно упоминают маркеры как текст аудита/плана/самого теста.
@@ -257,8 +255,11 @@ BANNED_MARKERS: tuple[str, ...] = (
 AUDIT_DOC_EXCEPTIONS = {
     "docs/audit/SECURITY_AND_LICENSES.md",  # аудит: перечисляет проверенные маркеры
     "docs/audit/OFFLINE_EGRESS.md",          # этот отчёт (создаётся в рамках задачи)
-    "docs/audit/TEST_BASELINE.md",           # исторический baseline-лог (упоминание пути fastapi telemetry)
-    "docs/plan/P1_PLAN.md",                  # план: упоминание слова telemetry как требования
+    "docs/audit/TEST_BASELINE.md",           # baseline-лог: путь fastapi telemetry
+    "docs/plan/P1_PLAN.md",                  # план: telemetry как требование
+    "docs/SECURITY.md",                      # модель безопасности: телеметрия запрещена
+    "docs/plan/P1_CONTRACT.md",              # контракт P1: перечисляет запрещённые практики
+    "docs/decisions/ADR-0009-simulation-trainer-nedo.md",  # решение: запрет внешней телеметрии
     "backend/tests/test_offline_egress.py",  # сам тест содержит маркеры как данные проверки
 }
 
@@ -275,18 +276,25 @@ def test_repo_has_no_cdn_fonts_analytics_markers() -> None:
         if rel in AUDIT_DOC_EXCEPTIONS:
             continue
         # Бинарные/крупные артефакты не сканируем как текст.
-        if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".zip"}:
+        if path.suffix.lower() in {
+            ".png",
+            ".jpg",
+            ".jpeg",
+            ".gif",
+            ".webp",
+            ".ico",
+            ".pdf",
+            ".zip",
+        }:
             continue
         text = _read_text(path)
-        lower_text = text.lower()
-        for marker in BANNED_MARKERS:
-            if marker.lower() not in lower_text:
+        for name, pattern in BANNED_PATTERNS:
+            match = pattern.search(text)
+            if match is None:
                 continue
-            # Показываем первую совпавшую строку для понятного отчёта.
-            for line_no, line in enumerate(text.splitlines(), start=1):
-                if marker.lower() in line.lower():
-                    violations.append(f"{rel}:{line_no}: marker={marker!r} | {line.strip()}")
-                    break
+            line_no = text.count("\n", 0, match.start()) + 1
+            line = text.splitlines()[line_no - 1] if line_no <= len(text.splitlines()) else ""
+            violations.append(f"{rel}:{line_no}: marker={name!r} | {line.strip()[:120]}")
 
     assert not violations, (
         "Найдены запрещённые CDN/analytics/telemetry/font маркеры:\n"
@@ -300,7 +308,12 @@ def test_repo_has_no_cdn_fonts_analytics_markers() -> None:
 # ---------------------------------------------------------------------------
 
 SECRET_MARKERS_RE = re.compile(
-    r"(?i)(sk-[A-Za-z0-9]{16,}|ghp_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)"
+    r"(?i)("
+    r"sk-[A-Za-z0-9]{16,}"
+    r"|ghp_[A-Za-z0-9]{20,}"
+    r"|AKIA[0-9A-Z]{16}"
+    r"|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----"
+    r")"
 )
 
 LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1", "0.0.0.0"}
