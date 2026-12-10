@@ -6,6 +6,7 @@ import { APP_NAME, DISCLAIMER } from "../constants";
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
 import { PageTransition, ScrollProgress } from "../motion";
 import { KeyboardShortcuts } from "./ShortcutsHelp";
+import { UserMenu } from "./UserMenu";
 import "./shell.css";
 
 /** Пункт меню навигации. Заголовок говорит назначение, чтобы не тащить дубликацию. */
@@ -325,6 +326,7 @@ export default function Layout(): ReactElement {
         <div className="shell-topbar" aria-label="Контекст страницы">
           <p className="shell-topbar__context">CAMPUS / Локальный режим</p>
           <div className="shell-topbar__right">
+            <UserMenu />
             <ScrollProgress />
           </div>
         </div>

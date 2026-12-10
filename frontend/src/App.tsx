@@ -14,6 +14,7 @@ const Vision = lazy(() => import("./pages/Vision"));
 const Compare = lazy(() => import("./pages/Compare"));
 const ExplainIndex = lazy(() => import("./pages/ExplainIndex"));
 const ExplainDetail = lazy(() => import("./pages/ExplainDetail"));
+const Login = lazy(() => import("./pages/Login"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 export default function App() {
@@ -23,6 +24,8 @@ export default function App() {
     <ChunkErrorBoundary>
       <Suspense fallback={<RouteFallback />}>
         <Routes>
+          {/* Вход вне общего Layout: это точка входа, а не раздел платформы. */}
+          <Route path="/login" element={<Login />} />
           <Route element={<Layout />}>
             <Route index element={<Landing />} />
             <Route path="/app" element={<CaseLibrary />} />

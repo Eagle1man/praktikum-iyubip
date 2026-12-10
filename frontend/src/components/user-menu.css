@@ -1,0 +1,120 @@
+﻿.user-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+  max-width: 240px;
+  min-width: 0;
+  position: relative;
+}
+
+.user-menu--placeholder {
+  width: 180px;
+  height: 32px;
+  flex: 0 0 auto;
+}
+
+.user-menu__identity {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  gap: 2px;
+}
+
+.user-menu__name {
+  font-size: var(--fs-sm);
+  line-height: 1.2;
+  color: var(--ink-1);
+  font-weight: 500;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-menu__role {
+  font-size: var(--fs-2xs);
+  line-height: 1.2;
+  color: var(--ink-3);
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.user-menu__logout {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-1);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.user-menu__logout:hover {
+  color: var(--ink-1);
+  border-color: var(--line-3);
+  background: var(--surface-2);
+}
+
+.user-menu__logout:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.user-menu__logout:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.user-menu__logout-text {
+  display: inline;
+}
+
+.user-menu__error {
+  position: absolute;
+  top: calc(100% + var(--sp-2));
+  right: 0;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  max-width: 240px;
+  font-size: var(--fs-2xs);
+  line-height: 1.35;
+  color: var(--danger);
+  background: var(--surface-1);
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+  z-index: 2;
+}
+
+@media (max-width: 640px) {
+  .user-menu {
+    max-width: 180px;
+    gap: var(--sp-2);
+  }
+
+  .user-menu__name {
+    max-width: 120px;
+  }
+
+  .user-menu__role {
+    display: none;
+  }
+
+  .user-menu__logout {
+    padding: 0 var(--sp-2);
+    min-width: 32px;
+    justify-content: center;
+  }
+
+  .user-menu__logout-text {
+    display: none;
+  }
+}
