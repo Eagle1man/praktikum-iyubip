@@ -3,7 +3,6 @@ from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 ENV_FILE = PROJECT_ROOT.parent / ".env"
 
@@ -24,6 +23,14 @@ class Settings(BaseSettings):
     debug: bool = False
     app_edition: str = "campus"
     clinic_feature_enabled: bool = False
+
+    # Персистентность. По умолчанию файл рядом с репозиторием, чтобы запуск
+    # из любой рабочей директории использовал одну и ту же базу.
+    database_url: str = f"sqlite+aiosqlite:///{(PROJECT_ROOT / 'data' / 'praktikum.db').as_posix()}"
+
+    # Аутентификация. HttpOnly-cookie с непрозрачным токеном, серверная сессия.
+    auth_cookie_secure: bool = False
+    auth_session_ttl_hours: int = 12
 
 
 @lru_cache(maxsize=1)

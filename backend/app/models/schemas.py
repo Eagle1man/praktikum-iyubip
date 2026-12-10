@@ -1,13 +1,32 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
-
 Role = Literal["student", "patient", "tutor", "system", "examiner"]
 SessionStatus = Literal["briefing", "active", "debrief"]
+
+# Роли учётных записей. Не путать с Role выше: там роль автора сообщения в диалоге.
+UserRole = Literal["student", "teacher", "methodist", "admin"]
+
+
+class UserPublic(BaseModel):
+    """Публичные данные учётной записи. Никогда не содержит хеш пароля."""
+
+    id: str
+    email: str
+    display_name: str
+    role: UserRole
+    is_active: bool
+
+
+class LoginRequest(BaseModel):
+    """Вход по локальной учётной записи."""
+
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=1, max_length=256)
 
 
 class ChatMessage(BaseModel):
@@ -63,6 +82,8 @@ class CaseDetail(CaseSummary):
     checklist: list[CaseChecklistItem]
     actions: list[CaseAction]
     tutor_hints: list[str]
+    # Признак того, что материал не подтверждён методистом. Публично не отдаётся.
+    requires_verification: bool = True
 
 
 class PatientCardPublic(BaseModel):
@@ -164,7 +185,7 @@ class ScoreReport(BaseModel):
     summary: str
     draft: bool = True
     draft_notice: str = "Черновик: требует проверки преподавателем."
-    generated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    generated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
 ModelModality = Literal["text", "vision", "embedding", "asr", "tts"]

@@ -1,23 +1,52 @@
-from app.models.schemas import ActionRequest, ChatMessage
-from app.providers.mock import MockLLMProvider
-from app.services.case_engine import CaseEngine
+from datetime import UTC, datetime
+
+from app.models.schemas import ChatMessage, SessionActionLog, SessionState
 from app.services.case_store import get_case
 from app.services.scoring import score_session
 
+CASE_ID = "nursing-chest-pain-01"
 
-def test_scoring_reports_missing_critical_actions() -> None:
-    engine = CaseEngine()
-    provider = MockLLMProvider()
-    state = engine.start_session("nursing-chest-pain-01")
-    # Студент только поговорил, но не выполнил критические действия.
-    state = engine.post_message(
-        state.session_id,
-        ChatMessage(role="student", content="Здравствуйте, как вы себя чувствуете?"),
-        provider,
+
+def _state(actions: list[str], messages: list[ChatMessage]) -> SessionState:
+    """Собирает состояние сессии без БД: scoring работает только с DTO.
+
+    Раньше тест поднимал движок целиком, но движку теперь нужна сессия БД,
+    а проверяется здесь именно расчёт баллов.
+    """
+    case = get_case(CASE_ID)
+    assert case is not None
+    now = datetime.now(UTC)
+    labels = {action.action_id: action.label for action in case.actions}
+    return SessionState(
+        session_id="test-session",
+        case_id=CASE_ID,
+        status="active",
+        started_at=now,
+        updated_at=now,
+        messages=messages,
+        actions_taken=[
+            SessionActionLog(
+                action_id=action_id,
+                label=labels.get(action_id, action_id),
+                performed_at=now,
+            )
+            for action_id in actions
+        ],
+        red_flags_triggered=[],
+        available_actions=list(case.actions),
+        vitals={},
     )
 
-    case = get_case("nursing-chest-pain-01")
+
+def test_scoring_reports_missing_critical_actions() -> None:
+    case = get_case(CASE_ID)
     assert case is not None
+
+    # Студент только поговорил, но не выполнил критические действия.
+    state = _state(
+        [],
+        [ChatMessage(role="student", content="Здравствуйте, как вы себя чувствуете?")],
+    )
     report = score_session(state, case)
 
     assert report.draft is True
@@ -28,39 +57,28 @@ def test_scoring_reports_missing_critical_actions() -> None:
 
 
 def test_scoring_rewards_actions_and_keywords() -> None:
-    engine = CaseEngine()
-    provider = MockLLMProvider()
-    state = engine.start_session("nursing-chest-pain-01")
-
-    # Выполняем ключевые действия.
-    for action_id in [
-        "assess_abc",
-        "measure_vitals",
-        "pain_assessment",
-        "obtain_ecg",
-        "call_doctor",
-        "oxygen_position",
-        "take_history",
-        "calm_patient",
-    ]:
-        state = engine.post_action(state.session_id, ActionRequest(action_id=action_id))
-
-    # И коммуникативное/клиническое сообщение.
-    state = engine.post_message(
-        state.session_id,
-        ChatMessage(
-            role="student",
-            content=(
-                "Я оцениваю ABC, измерю давление, пульс, сатурацию. "
-                "Уточню где болит и сколько баллов по шкале. Снимем ЭКГ и сообщу врачу. "
-                "Уточню аллергии и лекарства. Я рядом, объясню каждый шаг."
-            ),
-        ),
-        provider,
-    )
-
-    case = get_case("nursing-chest-pain-01")
+    case = get_case(CASE_ID)
     assert case is not None
+
+    # Все действия кейса и развёрнутая коммуникация — максимум по чек-листу.
+    all_actions = [action.action_id for action in case.actions]
+    state = _state(
+        all_actions,
+        [
+            ChatMessage(
+                role="student",
+                content=(
+                    "Я оцениваю ABC: дыхание, проходимость, кровообращение, сознание. "
+                    "Измерю давление, пульс, сатурацию, ЧДД. "
+                    "Уточню боль: где болит, характер, интенсивность в баллах, иррадиацию. "
+                    "Снимем ЭКГ и сообщу врачу по SBAR. "
+                    "Приподниму изголовье, оценю потребность в кислороде. "
+                    "Уточню аллергии, лекарства и хронические заболевания. "
+                    "Я рядом, объясню каждый шаг, вы в безопасности."
+                ),
+            )
+        ],
+    )
     report = score_session(state, case)
 
     assert report.total_points >= report.max_points - 2

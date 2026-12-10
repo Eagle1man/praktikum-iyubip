@@ -1,0 +1,66 @@
+name: Backend checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: pytest / ruff
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      # Тесты используют mock-провайдеры и локальную SQLite; внешние сервисы не нужны.
+      LLM_PROVIDER: mock
+      VISION_PROVIDER: mock
+      DATABASE_URL: "sqlite+aiosqlite:///./ci.db"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/pyproject.toml
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Run tests
+        run: python -m pytest -q
+
+      - name: Lint (ruff)
+        run: ruff check app tests
+
+      # mypy намеренно не запускается:
+      # - в backend/pyproject.toml нет mypy в [project.optional-dependencies].dev;
+      # - нет секции [tool.mypy] / конфигурации типизации.
+      # Добавление шага с continue-on-error при отсутствии пакета дало бы ложный
+      # красный сигнал на каждом прогоне, а установка непинованного mypy ad-hoc —
+      # невоспроизводимый результат. Когда mypy будет добавлен в dev-зависимости
+      # и настроен в pyproject.toml, здесь нужно добавить блокирующий шаг:
+      #   - name: Type check (mypy)
+      #     run: mypy app
