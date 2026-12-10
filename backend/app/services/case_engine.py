@@ -55,10 +55,10 @@ class CaseEngine:
         return SessionState(
             session_id=data.row.id,
             case_id=data.row.case_id,
-            status=data.row.status,  # type: ignore[arg-type]
+            status=data.row.status,
             started_at=data.row.started_at,
             updated_at=data.row.updated_at,
-            messages=[ChatMessage(role=m.role, content=m.content) for m in data.messages],  # type: ignore[arg-type]
+            messages=[ChatMessage(role=m.role, content=m.content) for m in data.messages],
             actions_taken=[
                 {
                     "action_id": a.action_id,
@@ -126,7 +126,7 @@ class CaseEngine:
         await self._detect_red_flags(session_id, data, case, content, source="student_message")
 
         # Провайдер получает историю вместе с только что добавленным сообщением.
-        history = [ChatMessage(role=m.role, content=m.content) for m in data.messages]  # type: ignore[arg-type]
+        history = [ChatMessage(role=m.role, content=m.content) for m in data.messages]
         history.append(ChatMessage(role="student", content=content))
         context = self._build_context(data, case, role="patient")
 
@@ -174,7 +174,7 @@ class CaseEngine:
     async def debrief(self, session_id: str, provider: LLMProvider) -> SessionState:
         data, case = await self._load(session_id)
         if data.row.status != "debrief":
-            history = [ChatMessage(role=m.role, content=m.content) for m in data.messages]  # type: ignore[arg-type]
+            history = [ChatMessage(role=m.role, content=m.content) for m in data.messages]
             context = self._build_context(data, case, role="examiner")
             summary = provider.generate(history, context)
             await self._repo.add_message(

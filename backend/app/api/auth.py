@@ -46,30 +46,31 @@ def _user_public(user: UserRow) -> UserPublic:
 
 
 def _set_auth_cookies(response: Response, *, session_token: str, csrf_token: str) -> None:
-    """Устанавливает cookie сессии и CSRF с едиными параметрами безопасности.
+    """????????????? cookie ?????? ? CSRF ? ??????? ??????????? ????????????.
 
-    Session-cookie HttpOnly, чтобы JS не мог прочитать токен. CSRF-cookie
-    наоборот доступна JS, потому что фронтенд должен отправить её в заголовке.
+    Session-cookie HttpOnly, ????? JS ?? ??? ????????? ?????. CSRF-cookie
+    ????????? ???????? JS, ?????? ??? ???????? ?????? ????????? ??? ? ?????????.
     """
     settings = get_settings()
     max_age = settings.auth_session_ttl_hours * 3600
-    cookie_params = {
-        "samesite": "lax",
-        "secure": settings.auth_cookie_secure,
-        "max_age": max_age,
-        "path": "/",
-    }
+    secure = settings.auth_cookie_secure
     response.set_cookie(
         key=SID_COOKIE,
         value=session_token,
         httponly=True,
-        **cookie_params,
+        samesite="lax",
+        secure=secure,
+        max_age=max_age,
+        path="/",
     )
     response.set_cookie(
         key=CSRF_COOKIE,
         value=csrf_token,
         httponly=False,
-        **cookie_params,
+        samesite="lax",
+        secure=secure,
+        max_age=max_age,
+        path="/",
     )
 
 
