@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   checks:
-    name: pytest / ruff
+    name: pytest / ruff / mypy
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -55,12 +55,5 @@ jobs:
       - name: Lint (ruff)
         run: ruff check app tests
 
-      # mypy намеренно не запускается:
-      # - в backend/pyproject.toml нет mypy в [project.optional-dependencies].dev;
-      # - нет секции [tool.mypy] / конфигурации типизации.
-      # Добавление шага с continue-on-error при отсутствии пакета дало бы ложный
-      # красный сигнал на каждом прогоне, а установка непинованного mypy ad-hoc —
-      # невоспроизводимый результат. Когда mypy будет добавлен в dev-зависимости
-      # и настроен в pyproject.toml, здесь нужно добавить блокирующий шаг:
-      #   - name: Type check (mypy)
-      #     run: mypy app
+      - name: Type check (mypy, strict)
+        run: mypy app
