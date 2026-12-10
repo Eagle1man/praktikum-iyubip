@@ -6,7 +6,7 @@ import { Button } from "../components/ui/Button";
 import { Field } from "../components/ui/Field";
 import { Segmented } from "../components/ui/Segmented";
 import { Reveal } from "../motion/Reveal";
-import { specialtyLabel } from "../constants";
+import { difficultyLabel, specialtyLabel } from "../constants";
 import type { CaseSummary } from "../types";
 import "./CaseLibrary.css";
 
@@ -25,9 +25,13 @@ function specialtyCode(value: string): string {
 
 function difficultyTone(value: string): "success" | "accent" | "danger" | "neutral" {
   const v = value.toLowerCase();
-  if (v.includes("лег") || v.includes("easy") || v.includes("баз")) return "success";
-  if (v.includes("сред") || v.includes("medium")) return "accent";
-  if (v.includes("слож") || v.includes("hard") || v.includes("выс")) return "danger";
+  if (v.includes("лег") || v.includes("easy") || v.includes("баз") || v.includes("basic")) {
+    return "success";
+  }
+  if (v.includes("сред") || v.includes("medium") || v.includes("intermediate")) return "accent";
+  if (v.includes("слож") || v.includes("hard") || v.includes("выс") || v.includes("advanced")) {
+    return "danger";
+  }
   return "neutral";
 }
 
@@ -401,7 +405,7 @@ export default function CaseLibrary() {
                   onClick={() => setDifficulty(item)}
                 >
                   <span className="cases-chip__dot" aria-hidden="true" />
-                  {item}
+                  {difficultyLabel(item)}
                 </button>
               ))}
             </div>
@@ -471,7 +475,7 @@ export default function CaseLibrary() {
                 <div className="case-card__top">
                   <span className="case-card__code mono">{specialtyCode(item.specialty)}</span>
                   <Badge tone={difficultyTone(item.difficulty)} variant="outline" mono>
-                    {item.difficulty}
+                    {difficultyLabel(item.difficulty)}
                   </Badge>
                 </div>
                 <div className="case-card__body">
@@ -536,7 +540,7 @@ export default function CaseLibrary() {
                     </span>
                     <span className="cases-list__cell cases-list__cell--diff" role="cell">
                       <Badge tone={difficultyTone(item.difficulty)} variant="outline" mono>
-                        {item.difficulty}
+                        {difficultyLabel(item.difficulty)}
                       </Badge>
                     </span>
                     <span className="cases-list__cell cases-list__cell--time mono" role="cell">

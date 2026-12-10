@@ -27,6 +27,19 @@ export function specialtyLabel(value: string): string {
   return SPECIALTY_LABELS[value] ?? value;
 }
 
+// Коды сложности из content-файлов -> русские подписи.
+// Код хранится в контенте, чтобы фильтры не зависели от языка интерфейса.
+const DIFFICULTY_LABELS: Record<string, string> = {
+  basic: "Базовый",
+  beginner: "Базовый",
+  intermediate: "Средний",
+  advanced: "Продвинутый",
+};
+
+export function difficultyLabel(value: string): string {
+  return DIFFICULTY_LABELS[value.toLowerCase()] ?? value;
+}
+
 export function formatDateTime(value?: string): string {
   if (!value) return "—";
   const date = new Date(value);

@@ -300,7 +300,7 @@
   background: var(--primary);
   box-shadow: 0 0 0 3px rgba(63, 217, 190, 0.12);
 }
-﻿/* Meta row */
+/* Meta row */
 .cases-meta {
   display: flex;
   align-items: center;
@@ -308,6 +308,9 @@
   gap: var(--sp-4);
   min-height: 32px;
   padding: 0 2px;
+  /* Родитель — колоночный flex с align-items: flex-start, поэтому без явной
+     ширины блок сжимался по содержимому и подсказка слипалась с цифрами. */
+  width: 100%;
 }
 
 .cases-meta__count {
@@ -333,6 +336,9 @@
 .cases-meta__hint {
   font-size: var(--fs-sm);
   color: var(--ink-3);
+  /* Отталкиваем подсказку вправо явно: если контейнер сожмётся по содержимому,
+     justify-content: space-between не даст зазора и текст слипнется с цифрами. */
+  margin-left: auto;
 }
 
 .cases-meta__reset {
