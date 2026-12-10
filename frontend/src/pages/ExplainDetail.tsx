@@ -3,7 +3,7 @@ import { EmptyState } from "../components/ui";
 import { ATLAS, getAtlasEntry } from "../atlas/catalog";
 import { AtlasArticle } from "../atlas/AtlasArticle";
 import { AtlasFacts } from "../atlas/AtlasFacts";
-import { AtlasPlate3D } from "../atlas/AtlasPlate3D";
+import { PlateViewer } from "../atlas3d/PlateViewer";
 import type { AtlasEntry } from "../atlas/types";
 import { ExplainerDiagram } from "../explain/ExplainerDiagram";
 import { getDiagram } from "../explain/diagrams";
@@ -70,7 +70,7 @@ export default function ExplainDetail() {
       <div className="explain-detail">
         <Crumbs current={atlasEntry.title} />
         <AtlasArticle entry={atlasEntry} others={pickRelated(atlasEntry)}>
-          <AtlasPlate3D entry={atlasEntry} />
+          <PlateViewer entry={atlasEntry} />
         </AtlasArticle>
         <AtlasFacts entry={atlasEntry} />
       </div>

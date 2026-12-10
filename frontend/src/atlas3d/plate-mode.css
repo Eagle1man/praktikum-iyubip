@@ -1,0 +1,71 @@
+/* Переключатель режима просмотра пластины: 2D или 3D. */
+
+.plate-mode {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.plate-mode__switch {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid var(--line-2);
+  background: var(--surface-1);
+}
+
+.plate-mode__btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--fs-sm);
+  padding: var(--sp-2) var(--sp-4);
+  cursor: pointer;
+  border-right: 1px solid var(--line-1);
+}
+
+.plate-mode__btn:last-child {
+  border-right: none;
+}
+
+.plate-mode__btn:hover:not(:disabled) {
+  color: var(--ink-1);
+}
+
+.plate-mode__btn.is-active {
+  background: var(--primary);
+  color: var(--primary-ink);
+  font-weight: 600;
+}
+
+.plate-mode__btn:disabled {
+  color: var(--ink-4);
+  cursor: not-allowed;
+}
+
+.plate-mode__btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.plate-mode__loading {
+  margin: 0;
+  padding: var(--sp-4);
+  border: 1px dashed var(--line-2);
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+}
+
+@media (max-width: 480px) {
+  .plate-mode__switch {
+    width: 100%;
+  }
+
+  .plate-mode__btn {
+    flex: 1 1 auto;
+    min-height: 40px;
+  }
+}

@@ -1,0 +1,497 @@
+﻿/* 3D-просмотр анатомической модели.
+   Стили используют только токены проекта. Рамка и светлая подложка
+   согласованы с 2D-пластиной (atlas-plate-3d). */
+
+.atlas-viewer3d {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.atlas-viewer3d__meta {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+.atlas-viewer3d__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-1) var(--sp-3);
+  border: 1px solid var(--line-2);
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font-size: var(--fs-2xs);
+  font-family: var(--font-mono);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.atlas-viewer3d__badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--primary);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+  flex: 0 0 auto;
+}
+
+.atlas-viewer3d__disclaimer {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--ink-3);
+  max-width: 72ch;
+}
+
+.atlas-viewer3d__disclaimer strong {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.atlas-viewer3d__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+/* Сцена: светлая "бумажная" подложка как у 2D-пластины, чтобы модель
+   читалась в том же визуальном контексте. */
+.atlas-viewer3d__stage {
+  position: relative;
+  min-width: 0;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 2px 4px rgba(0, 0, 0, 0.22),
+    0 10px 24px rgba(0, 0, 0, 0.3);
+  overflow: hidden;
+}
+
+.atlas-viewer3d__canvas-wrap {
+  position: relative;
+  width: 100%;
+  /* Фиксированное соотношение даёт канвасу стабильный размер до первого кадра. */
+  aspect-ratio: 4 / 3;
+  min-height: 320px;
+}
+
+.atlas-viewer3d__canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* touch-action: none — вращение/масштаб жестами обрабатывает сцена,
+     страница при этом не прокручивается. Вне канваса скролл обычный. */
+  touch-action: none;
+  cursor: grab;
+  outline: none;
+}
+
+.atlas-viewer3d__canvas:active {
+  cursor: grabbing;
+}
+
+.atlas-viewer3d__canvas:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* Слой подписей поверх канваса. Сам слой клики не ловит, ловят только подписи. */
+.atlas-viewer3d__overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.atlas-viewer3d__label {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  padding: 3px 8px 3px 6px;
+  border: 1px solid var(--line-2);
+  background: color-mix(in srgb, var(--surface-1) 92%, transparent);
+  color: var(--ink-1);
+  font-size: var(--fs-xs);
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: pointer;
+  transform: translate(10px, -50%);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  max-width: 220px;
+}
+
+.atlas-viewer3d__label:hover {
+  border-color: var(--line-3);
+  background: var(--surface-2);
+}
+
+.atlas-viewer3d__label:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.atlas-viewer3d__label.is-active {
+  border-color: var(--primary);
+  background: color-mix(in srgb, var(--primary-soft) 80%, var(--surface-1));
+  color: var(--ink-1);
+  box-shadow:
+    0 0 0 1px var(--primary),
+    0 2px 6px rgba(0, 0, 0, 0.28);
+  z-index: 2;
+}
+
+.atlas-viewer3d__label.is-hidden {
+  display: none;
+}
+
+.atlas-viewer3d__label-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--r-pill);
+  background: var(--primary);
+  flex: 0 0 auto;
+}
+
+.atlas-viewer3d__label.is-active .atlas-viewer3d__label-dot {
+  background: var(--primary-strong);
+  box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.atlas-viewer3d__label-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Линия-выноска от точки на модели до подписи. */
+.atlas-viewer3d__leader {
+  position: absolute;
+  width: 10px;
+  height: 1px;
+  background: var(--line-3);
+  transform: translate(0, -50%);
+  pointer-events: none;
+}
+
+.atlas-viewer3d__leader.is-active {
+  background: var(--primary);
+}
+
+.atlas-viewer3d__leader.is-hidden {
+  display: none;
+}
+
+.atlas-viewer3d__anchor-dot {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  border-radius: var(--r-pill);
+  background: var(--primary);
+  border: 1px solid var(--surface-1);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  box-shadow: 0 0 0 2px var(--primary-soft);
+}
+
+.atlas-viewer3d__anchor-dot.is-active {
+  background: var(--primary-strong);
+  width: 9px;
+  height: 9px;
+  box-shadow: 0 0 0 4px var(--primary-soft);
+}
+
+.atlas-viewer3d__anchor-dot.is-hidden {
+  display: none;
+}
+
+.atlas-viewer3d__toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+}
+
+.atlas-viewer3d__toolbar-group {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  border: 1px solid var(--line-2);
+}
+
+.atlas-viewer3d__btn {
+  appearance: none;
+  border: none;
+  border-right: 1px solid var(--line-1);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  padding: var(--sp-2) var(--sp-3);
+  cursor: pointer;
+  min-height: 32px;
+  white-space: nowrap;
+}
+
+.atlas-viewer3d__btn:last-child {
+  border-right: none;
+}
+
+.atlas-viewer3d__btn:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
+
+.atlas-viewer3d__btn:disabled {
+  color: var(--ink-4);
+  cursor: not-allowed;
+}
+
+.atlas-viewer3d__btn.is-pressed {
+  background: var(--primary-soft);
+  color: var(--primary-strong);
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+.atlas-viewer3d__btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.atlas-viewer3d__hint {
+  margin: 0;
+  margin-left: auto;
+  font-size: var(--fs-xs);
+  color: var(--ink-4);
+  max-width: 38ch;
+  text-align: right;
+}
+
+.atlas-viewer3d__side {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+}
+
+.atlas-viewer3d__side-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.atlas-viewer3d__side-title {
+  margin: 0;
+  font-size: var(--fs-2xs);
+  font-family: var(--font-mono);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.atlas-viewer3d__side-count {
+  font-size: var(--fs-xs);
+  color: var(--ink-4);
+}
+
+.atlas-viewer3d__list {
+  list-style: none;
+  margin: 0;
+  padding: var(--sp-1);
+  max-height: 34vh;
+  overflow: auto;
+}
+
+.atlas-viewer3d__list-item {
+  appearance: none;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  display: grid;
+  grid-template-columns: 2.2em minmax(0, 1fr);
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  cursor: pointer;
+}
+
+.atlas-viewer3d__list-item:hover {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
+
+.atlas-viewer3d__list-item.is-active {
+  background: var(--primary-soft);
+  color: var(--ink-1);
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+
+.atlas-viewer3d__list-item:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.atlas-viewer3d__list-num {
+  color: var(--ink-4);
+  font-size: var(--fs-2xs);
+  font-family: var(--font-mono);
+}
+
+.atlas-viewer3d__list-item.is-active .atlas-viewer3d__list-num {
+  color: var(--primary);
+}
+
+.atlas-viewer3d__list-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.atlas-viewer3d__details {
+  border-top: 1px solid var(--line-1);
+  padding: var(--sp-3) var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.atlas-viewer3d__details-title {
+  margin: 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-1);
+}
+
+.atlas-viewer3d__details-text {
+  margin: 0;
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--ink-2);
+}
+
+.atlas-viewer3d__details-empty {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border-top: 1px solid var(--line-1);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--ink-4);
+}
+
+.atlas-viewer3d__limitations {
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+  padding: var(--sp-3) var(--sp-4);
+}
+
+.atlas-viewer3d__limitations-title {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-2xs);
+  font-family: var(--font-mono);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.atlas-viewer3d__limitations-list {
+  margin: 0;
+  padding-left: 1.1em;
+  color: var(--ink-2);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.atlas-viewer3d__fallback {
+  border: 1px solid var(--line-2);
+  background: var(--surface-1);
+  padding: var(--sp-5);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+}
+
+.atlas-viewer3d__fallback-title {
+  margin: 0 0 var(--sp-2);
+  font-size: var(--fs-md);
+  color: var(--ink-1);
+}
+
+.atlas-viewer3d__fallback p {
+  margin: 0;
+}
+
+@media (max-width: 960px) {
+  .atlas-viewer3d__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .atlas-viewer3d__list {
+    max-height: 28vh;
+  }
+
+  .atlas-viewer3d__hint {
+    margin-left: 0;
+    text-align: left;
+    max-width: none;
+    width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .atlas-viewer3d__canvas-wrap {
+    min-height: 260px;
+    aspect-ratio: 1 / 1;
+  }
+
+  .atlas-viewer3d__label {
+    max-width: 160px;
+    font-size: 10px;
+  }
+
+  .atlas-viewer3d__toolbar {
+    padding: var(--sp-3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atlas-viewer3d__label,
+  .atlas-viewer3d__btn {
+    transition: none;
+  }
+}
+
+@media print {
+  .atlas-viewer3d__toolbar {
+    display: none;
+  }
+
+  .atlas-viewer3d__stage {
+    box-shadow: none;
+  }
+
+  .atlas-viewer3d__layout {
+    grid-template-columns: 1fr;
+  }
+}
