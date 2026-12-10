@@ -12,6 +12,16 @@
 
 Это не чат-бот с учебником и не медицинская информационная система, а тренажёр рабочего места с детерминированной симуляцией: модель не меняет состояние кейса, витальные показатели, факты и оценку.
 
+## Интерфейс
+
+Веб-интерфейс оформлен в тёмной инженерной теме с левой навигацией. Он работает в локальном режиме и в demo-режиме на GitHub Pages.
+
+- Маршруты: `/` (главная), `/cases` (библиотека кейсов), `/explain` (атлас схем), `/models` (реестр моделей), `/vision` (VQA по изображению), `/compare` (сравнение режимов).
+- Атлас схем (`/explain`) содержит интерактивные SVG-схемы с пояснениями; материалы учебные и требуют проверки специалистом.
+- В demo-режиме на GitHub Pages backend не требуется: интерфейс использует встроенные демо-данные.
+- Демо: https://eagle1man.github.io/praktikum-iyubip/
+- Подробнее: [docs/UI.md](docs/UI.md), [docs/ATLAS.md](docs/ATLAS.md).
+
 ## Для кого
 
 - **Сейчас:** Медицинский колледж Южного университета (ИУБиП), Ростов-на-Дону, пр. Михаила Нагибина, 33а/47. Специальности колледжа: 31.02.02 Акушерское дело, 31.02.06 Стоматология профилактическая, 33.02.01 Фармация, 34.02.01 Сестринское дело.
@@ -80,7 +90,7 @@ React + Vite  ──HTTP/JSON──>  FastAPI
                                 └── SQLite (MVP) / PostgreSQL + pgvector (пилот)
 ```
 
-Подробно: [docs/architecture.md](docs/architecture.md), API — [docs/api.md](docs/api.md), формат кейсов — [docs/cases.md](docs/cases.md), принципы продукта и ИИ — [docs/PRINCIPLES.md](docs/PRINCIPLES.md), концепция — [docs/concept.md](docs/concept.md).
+Подробно: [docs/architecture.md](docs/architecture.md), API — [docs/api.md](docs/api.md), формат кейсов — [docs/cases.md](docs/cases.md), принципы продукта и ИИ — [docs/PRINCIPLES.md](docs/PRINCIPLES.md), концепция — [docs/concept.md](docs/concept.md). Обзор проекта для анализа встраивания новых функций — [docs/PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md).
 
 ## Быстрый старт
 

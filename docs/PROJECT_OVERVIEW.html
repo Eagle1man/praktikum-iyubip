@@ -1,0 +1,824 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ПрактикУМ — описание проекта</title>
+<meta name="description" content="Описание проекта ПрактикУМ для анализа встраивания новых функций" />
+<style>
+:root {
+  --bg: #070c10; --panel: #0e1720; --line: #1e2e3a; --line-2: #2a3f4e;
+  --ink: #e8f1f6; --ink-2: #a9beca; --ink-3: #7f98a8;
+  --primary: #3fd9be; --accent: #f2b24c; --danger: #ff6b5a;
+}
+* { box-sizing: border-box; }
+html { color-scheme: dark; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.62 "Inter", "Segoe UI", system-ui, sans-serif;
+  background-image:
+    radial-gradient(1100px 520px at 50% -10%, rgba(63,217,190,.07), transparent 70%),
+    repeating-linear-gradient(0deg, rgba(58,85,104,.10) 0 1px, transparent 1px 32px),
+    repeating-linear-gradient(90deg, rgba(58,85,104,.10) 0 1px, transparent 1px 32px);
+}
+.wrap { max-width: 1080px; margin: 0 auto; padding: 40px 24px 96px; }
+.masthead {
+  display: flex; justify-content: space-between; gap: 16px; align-items: baseline;
+  border-bottom: 1px solid var(--line-2); padding-bottom: 14px; margin-bottom: 28px;
+  font: 600 11px/1 "JetBrains Mono", Consolas, monospace;
+  letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3);
+}
+.masthead b { color: var(--primary); font-weight: 700; }
+h1 { font-size: clamp(30px, 4vw, 46px); line-height: 1.12; letter-spacing: -.02em; margin: 0 0 8px; }
+h2 { font-size: 24px; line-height: 1.25; margin: 44px 0 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+h3 { font-size: 18px; margin: 28px 0 10px; color: var(--primary); }
+h4 { font-size: 16px; margin: 22px 0 8px; }
+p, li { color: var(--ink-2); }
+p { margin: 10px 0; max-width: 82ch; }
+a { color: var(--primary); text-decoration: none; border-bottom: 1px solid rgba(63,217,190,.35); }
+a:hover { border-bottom-color: var(--primary); }
+strong { color: var(--ink); }
+code {
+  font: .88em/1.4 "JetBrains Mono", Consolas, monospace;
+  background: rgba(63,217,190,.09); border: 1px solid rgba(63,217,190,.18);
+  border-radius: 2px; padding: 1px 5px; color: #b8f4e8;
+}
+pre {
+  background: var(--panel); border: 1px solid var(--line-2); border-left: 3px solid var(--primary);
+  padding: 16px 18px; overflow: auto; border-radius: 2px; margin: 16px 0;
+}
+pre code { background: none; border: 0; padding: 0; color: var(--ink); font-size: 13px; }
+table { width: 100%; border-collapse: collapse; margin: 16px 0; font-size: 14px; }
+th, td { border: 1px solid var(--line); padding: 8px 12px; vertical-align: top; text-align: left; }
+th { background: rgba(63,217,190,.07); color: var(--ink); font: 600 11px/1.3 "JetBrains Mono", monospace;
+     letter-spacing: .06em; text-transform: uppercase; }
+tr:nth-child(even) td { background: rgba(16,26,34,.55); }
+blockquote {
+  margin: 18px 0; padding: 12px 18px; border-left: 3px solid var(--accent);
+  background: rgba(242,178,76,.07); color: var(--ink);
+}
+hr { border: 0; border-top: 1px solid var(--line); margin: 36px 0; }
+ul, ol { padding-left: 22px; }
+li { margin: 5px 0; }
+.toc { border: 1px solid var(--line-2); background: var(--panel); padding: 16px 20px; margin: 24px 0 8px; }
+.toc-title { font: 700 11px/1 "JetBrains Mono", monospace; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 10px; }
+.toc ol { margin: 0; padding-left: 20px; columns: 2; column-gap: 32px; }
+.toc a { color: var(--ink-2); border: 0; }
+.toc a:hover { color: var(--primary); }
+.footer { margin-top: 56px; padding-top: 16px; border-top: 1px solid var(--line-2);
+          font: 500 12px/1.5 "JetBrains Mono", monospace; color: var(--ink-3); }
+@media (max-width: 720px) {
+  .wrap { padding: 24px 14px 64px; }
+  .toc ol { columns: 1; }
+  table { font-size: 13px; }
+  th, td { padding: 6px 8px; }
+}
+@media print {
+  body { background: #fff; color: #000; }
+  .toc { border-color: #999; background: #fff; }
+  h2 { border-top-color: #ccc; }
+  a { color: #000; border: 0; }
+  p, li, td, th { color: #000; }
+  th { background: #eee; }
+  pre { background: #f5f5f5; border-color: #ccc; }
+  code { background: #f2f2f2; border-color: #ccc; color: #000; }
+  .masthead { color: #444; }
+  .masthead b, h3 { color: #000; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="masthead"><span>ПрактикУМ / <b>PROJECT OVERVIEW</b></span><span>ИУБИП · Ростов-на-Дону</span></div>
+  <h1>ПрактикУМ — описание проекта для анализа встраивания новых функций</h1>
+<p><strong>Статус документа:</strong> рабочая карта системы на текущем этапе (редизайн интерфейса завершён, идёт приёмка).
+<strong>Для кого:</strong> архитектор, аналитик, разработчик, методист, который решает, куда и как добавить новую функцию.
+<strong>Что внутри:</strong> назначение и границы, архитектура, API, данные, интерфейс, модели, инфраструктура, честный статус, точки расширения, правила изменений и чек-лист анализа.</p>
+<nav class="toc" aria-label="Содержание"><div class="toc-title">Содержание</div><ol><li><a href="#section-1">1. Что это</a></li><li><a href="#section-2">2. Границы: что система делает и чего не делает</a></li><li><a href="#section-3">3. Пользователи и сценарии</a></li><li><a href="#section-4">4. Архитектура</a></li><li><a href="#section-5">5. Backend</a></li><li><a href="#section-6">6. API-контракт</a></li><li><a href="#section-7">7. Frontend</a></li><li><a href="#section-8">8. Данные и контент</a></li><li><a href="#section-9">9. Модели</a></li><li><a href="#section-10">10. Инфраструктура</a></li><li><a href="#section-11">11. Безопасность и приватность</a></li><li><a href="#section-12">12. Текущий статус (честно)</a></li><li><a href="#section-13">13. Точки расширения</a></li><li><a href="#section-14">14. Контракты, которые нельзя ломать</a></li><li><a href="#section-15">15. Карта репозитория</a></li><li><a href="#section-16">16. Глоссарий</a></li><li><a href="#section-17">17. Чек-лист анализа новой функции</a></li><li><a href="#section-18">18. Открытые вопросы для заказчика</a></li></ol></nav><hr />
+<h2 id="section-1">1. Что это</h2>
+<p>«ПрактикУМ» — локальная (on-prem) учебная платформа практической подготовки студентов Медицинского колледжа ИУБИП (Ростов-на-Дону). Специальности:</p>
+<table>
+<thead>
+<tr>
+<th>Код</th>
+<th>Специальность</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>34.02.01</td>
+<td>Сестринское дело</td>
+</tr>
+<tr>
+<td>31.02.02</td>
+<td>Акушерское дело</td>
+</tr>
+<tr>
+<td>31.02.06</td>
+<td>Стоматология профилактическая</td>
+</tr>
+<tr>
+<td>33.02.01</td>
+<td>Фармация</td>
+</tr>
+</tbody>
+</table>
+<p>Студент проходит синтетический клинический кейс: читает брифинг, общается с виртуальным пациентом, выполняет действия, получает черновик разбора. Преподаватель проверяет и принимает решение.</p>
+<p><strong>Главный принцип:</strong></p>
+<blockquote>
+<p>ИИ тренирует и готовит черновик. Преподаватель проверяет и принимает решение.</p>
+</blockquote>
+<h2 id="section-2">2. Границы: что система делает и чего не делает</h2>
+<p><strong>Делает:</strong></p>
+<ul>
+<li>ведёт учебную сессию по сценарию (диалог, действия, витальные, красные флаги);</li>
+<li>показывает публичную часть кейса, не раскрывая fact sheet, чек-лист и подсказки;</li>
+<li>формирует <strong>черновик</strong> разбора по логам сессии;</li>
+<li>даёт интерактивные учебные схемы (атлас) с пометкой проверки;</li>
+<li>показывает реестр локальных моделей и их ограничений;</li>
+<li>работает офлайн и в статическом demo-режиме без backend.</li>
+</ul>
+<p><strong>Не делает:</strong></p>
+<ul>
+<li>не ставит диагноз и не назначает лечение;</li>
+<li>не выставляет итоговую оценку;</li>
+<li>не создаёт процессуальные и клинические события, которых нет в данных кейса;</li>
+<li>не использует реальные персональные данные пациентов;</li>
+<li>не обращается к облачным LLM/embedding-сервисам;</li>
+<li>не является медицинским изделием.</li>
+</ul>
+<h2 id="section-3">3. Пользователи и сценарии</h2>
+<table>
+<thead>
+<tr>
+<th>Роль</th>
+<th>Что делает сейчас</th>
+<th>Чего пока нет</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Студент</td>
+<td>выбирает кейс, ведёт диалог, выполняет действия, смотрит разбор</td>
+<td>личный кабинет, история, прогресс</td>
+</tr>
+<tr>
+<td>Преподаватель</td>
+<td>проверяет черновик разбора (офлайн, вне системы)</td>
+<td>кабинет, утверждение оценки, назначение кейсов</td>
+</tr>
+<tr>
+<td>Методист</td>
+<td>готовит кейсы в JSON, проверяет схемы</td>
+<td>редактор контента, версии, публикация</td>
+</tr>
+<tr>
+<td>Администратор</td>
+<td>разворачивает локально</td>
+<td>RBAC, аудит доступов, мониторинг</td>
+</tr>
+</tbody>
+</table>
+<h2 id="section-4">4. Архитектура</h2>
+<pre><code class="language-text">Браузер (React + Vite)
+   │  /api
+   ▼
+FastAPI
+   ├─ /cases        каталог и публичная проекция кейса
+   ├─ /sessions     сессия: старт, сообщение, действие, разбор
+   ├─ /models       реестр моделей
+   ├─ /vision       учебный анализ изображения (mock)
+   └─ /health       состояние компонентов
+   │
+   ├─ CaseEngine    состояние сессии в памяти, red flags, события
+   ├─ Scoring       детерминированный черновик оценки
+   ├─ Providers     LLMProvider / VisionProvider (mock | real)
+   └─ ModelRegistry карточки моделей и ограничений
+</code></pre>
+<p><strong>Режимы:</strong> <code>LLM_PROVIDER=mock</code> (по умолчанию, без GPU) и <code>LLM_PROVIDER=ollama|real</code> (локальная модель). Переключение — только через <code>.env</code>, без <code>if mock</code> в бизнес-логике.</p>
+<h2 id="section-5">5. Backend</h2>
+<p>Стек: Python 3.12, FastAPI, Pydantic, pytest. Каталог: <code>backend/app/</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Слой</th>
+<th>Файлы</th>
+<th>Ответственность</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>API</td>
+<td><code>api/cases.py</code>, <code>sessions.py</code>, <code>models.py</code>, <code>vision.py</code>, <code>health.py</code></td>
+<td>HTTP-контракты, коды ошибок</td>
+</tr>
+<tr>
+<td>Схемы</td>
+<td><code>models/schemas.py</code></td>
+<td><code>CaseSummary</code>, <code>CasePublic</code>, <code>CaseDetail</code>, <code>SessionState</code>, <code>ScoreReport</code>, <code>ModelInfo</code>, <code>VisionResult</code></td>
+</tr>
+<tr>
+<td>Движок</td>
+<td><code>services/case_engine.py</code></td>
+<td>сессии в памяти, сообщения, действия, red flags</td>
+</tr>
+<tr>
+<td>Скоринг</td>
+<td><code>services/scoring.py</code></td>
+<td>черновик по чек-листу: действие + ключевые слова</td>
+</tr>
+<tr>
+<td>Контент</td>
+<td><code>services/case_store.py</code></td>
+<td>загрузка JSON из <code>backend/app/data</code>, публичная проекция</td>
+</tr>
+<tr>
+<td>Реестр</td>
+<td><code>services/model_registry.py</code></td>
+<td>9 карточек моделей, ограничения, лицензии</td>
+</tr>
+<tr>
+<td>Провайдеры</td>
+<td><code>providers/*</code></td>
+<td>интерфейсы и mock-реализации LLM и vision</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Важно:</strong> сессии хранятся <strong>в памяти процесса</strong>. Перезапуск backend теряет сессии; горизонтальное масштабирование невозможно без внешнего хранилища (точка расширения №1).</p>
+<p><strong>Публичность кейса:</strong> <code>CasePublic</code> намеренно не содержит <code>fact_sheet</code>, <code>checklist</code>, <code>tutor_hints</code>, <code>red_flags</code>. Это проверяется тестами (<code>backend/tests/test_case_public.py</code>).</p>
+<h2 id="section-6">6. API-контракт</h2>
+<table>
+<thead>
+<tr>
+<th>Метод</th>
+<th>Путь</th>
+<th>Тело</th>
+<th>Ответ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>GET</td>
+<td><code>/api/health</code></td>
+<td>—</td>
+<td>статус, провайдеры, режим, число моделей</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/cases</code></td>
+<td>—</td>
+<td><code>CaseSummary[]</code></td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/cases/{id}</code></td>
+<td>—</td>
+<td><code>CasePublic</code> (без скрытых полей)</td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/sessions/start</code></td>
+<td><code>{case_id}</code></td>
+<td><code>SessionState</code></td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/sessions/{id}</code></td>
+<td>—</td>
+<td><code>SessionState</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/sessions/{id}/message</code></td>
+<td><code>{role:&quot;student&quot;, content}</code></td>
+<td><code>SessionState</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/sessions/{id}/action</code></td>
+<td><code>{action_id, note?}</code></td>
+<td><code>SessionState</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/sessions/{id}/debrief</code></td>
+<td>—</td>
+<td><code>ScoreReport</code> (черновик)</td>
+</tr>
+<tr>
+<td>GET</td>
+<td><code>/api/models</code></td>
+<td>—</td>
+<td><code>ModelInfo[]</code></td>
+</tr>
+<tr>
+<td>POST</td>
+<td><code>/api/vision/analyze</code></td>
+<td>multipart: <code>file</code>, <code>question</code></td>
+<td><code>VisionResult</code></td>
+</tr>
+</tbody>
+</table>
+<p>Ограничения vision: <code>jpeg/png/webp</code>, ≤ 5 МБ, вопрос 1–500 символов, изображение не сохраняется на диск, ответ помечен <code>provisional</code>/<code>requires_verification</code>.</p>
+<p><code>SessionState</code> содержит <code>available_actions</code> и <code>vitals</code> — публичную проекцию сценария для рабочего места студента.</p>
+<h2 id="section-7">7. Frontend</h2>
+<p>Стек: React 18, TypeScript, Vite, react-router-dom. Каталог: <code>frontend/src/</code>.</p>
+<h3>7.1. Маршруты</h3>
+<table>
+<thead>
+<tr>
+<th>Путь</th>
+<th>Страница</th>
+<th>Назначение</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/</code></td>
+<td><code>Landing</code></td>
+<td>витрина, схема маршрутизации запроса, метрики, кейсы, модели</td>
+</tr>
+<tr>
+<td><code>/cases</code>, <code>/app</code></td>
+<td><code>CaseLibrary</code></td>
+<td>поиск, фильтры, плитка/список</td>
+</tr>
+<tr>
+<td><code>/cases/:id</code></td>
+<td><code>CaseSession</code></td>
+<td>рабочее место: пациент, монитор, диалог, действия, события</td>
+</tr>
+<tr>
+<td><code>/sessions/:id/debrief</code></td>
+<td><code>Debrief</code></td>
+<td>черновик разбора, критерии, печать</td>
+</tr>
+<tr>
+<td><code>/explain</code></td>
+<td><code>ExplainIndex</code></td>
+<td>атлас схем: поиск, категории</td>
+</tr>
+<tr>
+<td><code>/explain/:slug</code></td>
+<td><code>ExplainDetail</code></td>
+<td>интерактивная схема</td>
+</tr>
+<tr>
+<td><code>/models</code></td>
+<td><code>Models</code></td>
+<td>реестр моделей, статусы, ограничения</td>
+</tr>
+<tr>
+<td><code>/vision</code></td>
+<td><code>Vision</code></td>
+<td>учебный анализ изображений (mock)</td>
+</tr>
+<tr>
+<td><code>/compare</code></td>
+<td><code>Compare</code></td>
+<td>сравнение с конкурентами и честные ограничения</td>
+</tr>
+<tr>
+<td><code>*</code></td>
+<td><code>NotFound</code></td>
+<td>404</td>
+</tr>
+</tbody>
+</table>
+<p>Страницы загружаются лениво (<code>React.lazy</code>), стартовый JS — около 181 КБ (gzip ~60 КБ), каждая страница — отдельный чанк.</p>
+<h3>7.2. Слои интерфейса</h3>
+<table>
+<thead>
+<tr>
+<th>Слой</th>
+<th>Файлы</th>
+<th>Что задаёт</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Токены</td>
+<td><code>styles/tokens.css</code></td>
+<td>палитра, типографика, отступы, движение</td>
+</tr>
+<tr>
+<td>База</td>
+<td><code>styles/base.css</code></td>
+<td>сброс, сетка-фон, утилиты, focus-visible</td>
+</tr>
+<tr>
+<td>UI-кит</td>
+<td><code>components/ui/*</code></td>
+<td>19 компонентов: Button, Badge, Card, Panel, Stat, Meter, Ring, Tabs, Field, Modal, Tooltip, Timeline, Steps, Callout и др.</td>
+</tr>
+<tr>
+<td>Оболочка</td>
+<td><code>components/Layout.tsx</code>, <code>components/shell.css</code></td>
+<td>рейка, мобильное меню, статус, дисклеймер</td>
+</tr>
+<tr>
+<td>Движение</td>
+<td><code>motion/*</code></td>
+<td>Reveal, PageTransition, ScrollProgress, useCountUp, reduced-motion</td>
+</tr>
+<tr>
+<td>Схемы</td>
+<td><code>explain/*</code></td>
+<td>движок <code>ExplainerDiagram</code>, типы, стили</td>
+</tr>
+<tr>
+<td>Страницы</td>
+<td><code>pages/*.tsx</code> + <code>pages/*.css</code></td>
+<td>экраны и их локальные стили</td>
+</tr>
+</tbody>
+</table>
+<p>Дизайн: тёмный «инженерный лист» — сетка, линии-волоски, моноширинные метки, нумерованные выноски, почти нулевые радиусы. Контракт зафиксирован в <code>frontend/DESIGN_CONTRACT.md</code>.</p>
+<h3>7.3. Demo-режим</h3>
+<p>При <code>VITE_DEMO_MODE=true</code> клиент <code>api/client.ts</code> делегирует в <code>api/demo.ts</code>: те же функции, но данные — локальные фикстуры, backend не нужен. Это используется для GitHub Pages.
+Три демо-кейса: <code>nursing-chest-pain-01</code>, <code>dentistry-syncope</code>, <code>pharmacy-prescription-error</code>.</p>
+<h2 id="section-8">8. Данные и контент</h2>
+<table>
+<thead>
+<tr>
+<th>Артефакт</th>
+<th>Путь</th>
+<th>Формат</th>
+<th>Примечание</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Редакционные кейсы</td>
+<td><code>content/cases/*.json</code></td>
+<td><code>id</code>, <code>level</code>, <code>patient</code>, <code>vitals</code>, <code>fact_sheet</code>, <code>red_flags</code>, <code>actions</code>, <code>script_hints</code></td>
+<td>исходный контент методиста</td>
+</tr>
+<tr>
+<td>Runtime-кейсы backend</td>
+<td><code>backend/app/data/*.json</code></td>
+<td><code>case_id</code>, <code>difficulty</code>, <code>patient_card</code>, <code>learning_goals</code>, <code>checklist</code>, <code>tutor_hints</code></td>
+<td>то, что реально отдаёт API</td>
+</tr>
+<tr>
+<td>Чек-листы</td>
+<td><code>content/checklists/*.checklist.json</code></td>
+<td><code>case_id</code>, <code>items[]</code></td>
+<td>критерии оценки</td>
+</tr>
+<tr>
+<td>Рубрика</td>
+<td><code>content/rubric.md</code></td>
+<td>Markdown</td>
+<td>общие критерии</td>
+</tr>
+<tr>
+<td>Атлас</td>
+<td><code>frontend/src/explain/diagrams/*.ts</code></td>
+<td><code>DiagramDoc</code></td>
+<td>6 схем: сердце, лёгкие, зуб, таз, рецептурный бланк, архитектура</td>
+</tr>
+<tr>
+<td>Demo-фикстуры</td>
+<td><code>frontend/src/api/demo.ts</code></td>
+<td>TypeScript</td>
+<td>обслуживают статическую сборку</td>
+</tr>
+</tbody>
+</table>
+<h3>8.1. Известный разрыв (важно для новых функций)</h3>
+<p>Сейчас <strong>нет единого конвейера контента</strong>: <code>content/cases</code> (редакционный формат) и <code>backend/app/data</code> (runtime-формат) различаются схемой, и в backend лежит только один кейс (<code>nursing_chest_pain.json</code>), тогда как демо-фронтенд использует три фикстуры. Любая функция, зависящая от контента, должна сначала решить, какой источник считать истиной.</p>
+<h3>8.2. Инструменты качества</h3>
+<ul>
+<li><code>scripts/render_atlas.mjs</code> — рендер всех схем в standalone SVG (<code>docs/atlas-preview/</code>) и проверка геометрии: точка вне <code>viewBox</code>, дубликаты id, битые <code>focus</code>, пустые слои.</li>
+<li><code>scripts/validate_content.py</code> — проверка кейсов и чек-листов: обязательные поля, уникальные id, соответствие чек-листа, PII-эвристика, запрещённые названия.</li>
+<li><code>scripts/health.ps1</code>, <code>install.ps1</code>, <code>start.ps1</code> — локальный контур Windows.</li>
+</ul>
+<h2 id="section-9">9. Модели</h2>
+<p>Реестр (<code>GET /api/models</code>) содержит 9 записей. Честный статус: <strong>реальные адаптеры не подключены</strong>, работает mock-провайдер.</p>
+<table>
+<thead>
+<tr>
+<th>Модель</th>
+<th>Роль</th>
+<th>Размещение</th>
+<th>Статус</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>MedGemma 2 26B</td>
+<td>медицинское рассуждение, сложные реплики, черновик разбора</td>
+<td>сервер</td>
+<td>candidate</td>
+</tr>
+<tr>
+<td>MedGemma 2 E4B</td>
+<td>лёгкий режим, офлайн/edge</td>
+<td>ноутбук</td>
+<td>candidate</td>
+</tr>
+<tr>
+<td>Qwen3.5-2B-MedVL</td>
+<td>вспомогательный VQA по изображениям</td>
+<td>сервер/edge</td>
+<td>planned</td>
+</tr>
+<tr>
+<td>QVAC VisionPsy2 490M/850M</td>
+<td>компактная on-device vision-модель (общая, не медицинская)</td>
+<td>устройство</td>
+<td>planned</td>
+</tr>
+<tr>
+<td>BGE-M3</td>
+<td>эмбеддинги для RAG</td>
+<td>сервер/CPU</td>
+<td>planned</td>
+</tr>
+<tr>
+<td>faster-whisper</td>
+<td>русский ASR</td>
+<td>сервер/CPU</td>
+<td>planned</td>
+</tr>
+<tr>
+<td>Silero TTS</td>
+<td>озвучка реплик</td>
+<td>CPU</td>
+<td>planned</td>
+</tr>
+</tbody>
+</table>
+<p>Ограничения и лицензии каждой модели отдаются в API и показываются в интерфейсе. Модель не является источником истины: факты, витальные, красные флаги и оценка принадлежат доменной логике.</p>
+<h2 id="section-10">10. Инфраструктура</h2>
+<p>Профили развёртывания (<code>docs/INFRASTRUCTURE.md</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Профиль</th>
+<th>GPU</th>
+<th>RAM</th>
+<th>Назначение</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>A</td>
+<td>1×24 ГБ</td>
+<td>128 ГБ</td>
+<td>демо, одна группа</td>
+</tr>
+<tr>
+<td>B (рекомендован)</td>
+<td>1×48 ГБ или 2×24 ГБ</td>
+<td>256 ГБ</td>
+<td>пилот ИУБИП, 30–50 сессий</td>
+</tr>
+<tr>
+<td>C</td>
+<td>2×48 ГБ или 1×80 ГБ</td>
+<td>512 ГБ</td>
+<td>несколько организаций</td>
+</tr>
+<tr>
+<td>D</td>
+<td>1×24–48 ГБ</td>
+<td>128–256 ГБ</td>
+<td>QLoRA, опционально</td>
+</tr>
+</tbody>
+</table>
+<p>Все цифры — ориентиры; до закупки обязательны benchmark на русском и нагрузочный тест 1/5/10/25/50.</p>
+<h2 id="section-11">11. Безопасность и приватность</h2>
+<ul>
+<li>только синтетические данные; PII реальных пациентов запрещены;</li>
+<li>изображения vision обрабатываются в памяти и не сохраняются;</li>
+<li>логи — идентификаторы и статусы, без текстов документов и диалогов;</li>
+<li>локальность по умолчанию, облачные вызовы запрещены;</li>
+<li>клинический контур выключен флагом <code>CLINIC_FEATURE_ENABLED=false</code>;</li>
+<li>в интерфейсе постоянный дисклеймер (Layout) и явные предупреждения на разборе и vision.</li>
+</ul>
+<h2 id="section-12">12. Текущий статус (честно)</h2>
+<p><strong>Работает:</strong></p>
+<ul>
+<li>1 кейс в backend + 3 демо-фикстуры;</li>
+<li>mock LLM и mock vision;</li>
+<li>сессии в памяти, детерминированный черновик разбора;</li>
+<li>реестр моделей, health, публичная проекция кейса;</li>
+<li>backend: 29 тестов зелёные;</li>
+<li>frontend: <code>tsc</code> без ошибок, обе сборки (обычная и demo) проходят;</li>
+<li>атлас из 6 схем, включая новую «Дыхательную систему»;</li>
+<li>тёмный инженерный интерфейс, мобильная версия, печать разбора, горячие клавиши, reduced-motion.</li>
+</ul>
+<p><strong>Не работает / отсутствует:</strong></p>
+<ul>
+<li>реальные модели (Ollama/vLLM) не подключены;</li>
+<li>нет БД: сессии и контент — файлы и память;</li>
+<li>нет аутентификации, ролей и кабинета преподавателя;</li>
+<li>нет RAG, голоса, ОСКЭ, аналитики, экспорта в PDF (кроме печати браузера);</li>
+<li>нет единого конвейера контента (см. 8.1);</li>
+<li>клинический контур выключен;</li>
+<li>атлас требует проверки преподавателями (статус <code>requires_review</code>).</li>
+</ul>
+<h2 id="section-13">13. Точки расширения</h2>
+<table>
+<thead>
+<tr>
+<th>Новая функция</th>
+<th>Куда встраивать</th>
+<th>Влияние на API/данные</th>
+<th>Риски</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Кабинет преподавателя</td>
+<td>новый раздел frontend + <code>api/teacher.py</code>; роли</td>
+<td>новые эндпоинты, утверждение разбора</td>
+<td>нужен RBAC и аудит</td>
+</tr>
+<tr>
+<td>Аутентификация и роли</td>
+<td>middleware FastAPI, контекст пользователя</td>
+<td>заголовки/токены, <code>session.owner</code></td>
+<td>нельзя хранить ПДн в логах</td>
+</tr>
+<tr>
+<td>Постоянное хранилище сессий</td>
+<td>репозиторий + PostgreSQL/SQLite, миграции</td>
+<td><code>SessionState</code> без изменений</td>
+<td>перенос с in-memory, конкурентность</td>
+</tr>
+<tr>
+<td>RAG по методичкам</td>
+<td><code>EmbeddingProvider</code> + pgvector, сервис поиска</td>
+<td>новый эндпоинт поиска/цитат</td>
+<td>качество, лицензии, разметка источников</td>
+</tr>
+<tr>
+<td>Голосовой режим</td>
+<td>ASR/TTS провайдеры + WebAudio</td>
+<td>потоковые эндпоинты или WebSocket</td>
+<td>задержка, приватность, шум</td>
+</tr>
+<tr>
+<td>ОСКЭ (станции)</td>
+<td>новая доменная модель «станция» + таймер</td>
+<td>расширение сессии</td>
+<td>не выдумывать процедуры</td>
+</tr>
+<tr>
+<td>Аналитика обучения</td>
+<td>события сессии → агрегаты</td>
+<td>анонимные метрики</td>
+<td>этика, отсутствие ПДн</td>
+</tr>
+<tr>
+<td>Клинический контур</td>
+<td>отдельный модуль + флаг <code>clinic</code></td>
+<td>отдельные DTO, изоляция</td>
+<td>регуляторика, реальные данные запрещены в учебном</td>
+</tr>
+<tr>
+<td>Единый конвейер контента</td>
+<td>загрузчик/нормализатор <code>content → runtime</code></td>
+<td>схема кейса и чек-листа</td>
+<td>расхождения форматов</td>
+</tr>
+<tr>
+<td>Экспорт PDF/DOCX</td>
+<td>серверный рендер или печать</td>
+<td>шаблоны, шрифты</td>
+<td>кириллица, воспроизводимость</td>
+</tr>
+<tr>
+<td>i18n</td>
+<td>словарь строк, <code>lang</code></td>
+<td>локали в API</td>
+<td>медицинская терминология</td>
+</tr>
+<tr>
+<td>Мобильное приложение</td>
+<td>API как есть, on-device VisionPsy2</td>
+<td>офлайн-кэш</td>
+<td>размер моделей, синхронизация</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Правило встраивания:</strong> новая функция не должна обходить провайдерный интерфейс, добавлять облачные вызовы, раскрывать скрытые поля кейса или выставлять итоговую оценку автоматически.</p>
+<h2 id="section-14">14. Контракты, которые нельзя ломать</h2>
+<ol>
+<li><code>GET /api/cases/{id}</code> не отдаёт <code>fact_sheet</code>, <code>checklist</code>, <code>tutor_hints</code>, <code>red_flags</code>.</li>
+<li><code>ScoreReport.draft = true</code> и <code>draft_notice</code>; оценка — черновик.</li>
+<li>Все ответы модели проходят через <code>LLMProvider</code>/<code>VisionProvider</code>.</li>
+<li><code>VisionResult.provisional</code> и <code>requires_verification</code> всегда истинны для учебного ответа.</li>
+<li>Demo-режим (<code>VITE_DEMO_MODE</code>) обязан работать без backend.</li>
+<li>Дисклеймер в интерфейсе присутствует всегда (Layout + критические страницы).</li>
+<li>Схемы атласа не содержат норм, дозировок и диагнозов; статус проверки виден.</li>
+<li>Тексты интерфейса — по-русски; код и идентификаторы — по-английски.</li>
+</ol>
+<h2 id="section-15">15. Карта репозитория</h2>
+<pre><code class="language-text">backend/
+  app/
+    api/            HTTP-роутеры
+    models/         Pydantic-схемы
+    providers/      интерфейсы и mock LLM/vision
+    services/       движок, скоринг, контент, реестр моделей
+    data/           runtime-кейсы backend
+  tests/            29 тестов
+content/            редакционные кейсы, чек-листы, рубрика
+docs/               концепция, архитектура, API, принципы, модели,
+                    инфраструктура, язык/терминология, UI, атлас
+frontend/
+  src/
+    api/            client.ts (контракт), demo.ts (фикстуры)
+    components/     Layout, UI-кит, состояния, горячие клавиши
+    explain/        движок схем, типы, 6 схем
+    motion/         анимации без библиотек
+    pages/          10 страниц + CSS
+    styles/         токены, база, печать
+  DESIGN_CONTRACT.md
+scripts/            install/start/health, render_atlas, validate_content
+.github/workflows/  pages.yml (demo на GitHub Pages)
+</code></pre>
+<h2 id="section-16">16. Глоссарий</h2>
+<table>
+<thead>
+<tr>
+<th>Термин</th>
+<th>Значение</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Кейс</td>
+<td>учебный сценарий с пациентом, действиями и чек-листом</td>
+</tr>
+<tr>
+<td>Сессия</td>
+<td>прохождение кейса студентом</td>
+</tr>
+<tr>
+<td>Брифинг</td>
+<td>вводная часть кейса</td>
+</tr>
+<tr>
+<td>Fact sheet</td>
+<td>скрытые факты, выдаваемые по триггерам</td>
+</tr>
+<tr>
+<td>Red flag</td>
+<td>тревожный признак, фиксируемый в сессии</td>
+</tr>
+<tr>
+<td>Разбор (debrief)</td>
+<td>черновик оценки и комментариев</td>
+</tr>
+<tr>
+<td>Атлас</td>
+<td>интерактивные учебные схемы</td>
+</tr>
+<tr>
+<td>Mock</td>
+<td>детерминированная заглушка провайдера без весов</td>
+</tr>
+<tr>
+<td>ОСКЭ</td>
+<td>объективный структурированный клинический экзамен</td>
+</tr>
+</tbody>
+</table>
+<h2 id="section-17">17. Чек-лист анализа новой функции</h2>
+<ol>
+<li>Какую проблему пользователя решает и какая роль её использует?</li>
+<li>Нужны ли новые данные? Где источник истины: <code>content/</code>, backend <code>data/</code>, БД?</li>
+<li>Меняется ли API? Обратная совместимость сохранена?</li>
+<li>Не раскрывает ли функция скрытые поля кейса?</li>
+<li>Не появляется ли автоматическая итоговая оценка или диагноз?</li>
+<li>Как работает в demo-режиме без backend?</li>
+<li>Что с офлайн-режимом и локальностью?</li>
+<li>Какие состояния: загрузка, ошибка, пусто, деградация?</li>
+<li>Доступность: клавиатура, фокус, aria, reduced-motion, контраст?</li>
+<li>Мобильная версия 360–1440?</li>
+<li>Тесты: backend — pytest, frontend — типы и сборка; что добавлено?</li>
+<li>Обновлены ли <code>docs/</code> и контракт?</li>
+<li>Есть ли риск выдуманных фактов? Чем помечено «ТРЕБУЕТ ПРОВЕРКИ»?</li>
+<li>Как откатить изменение?</li>
+</ol>
+<h2 id="section-18">18. Открытые вопросы для заказчика</h2>
+<ul>
+<li>Какой профиль развёртывания выбираем (рекомендован B)?</li>
+<li>Кто утверждает глоссарий латинской терминологии и схемы атласа?</li>
+<li>Нужен ли кабинет преподавателя в следующем релизе или сначала реальные модели?</li>
+<li>Допустима ли PostgreSQL в пилоте или остаёмся на SQLite?</li>
+<li>Какие специальности приоритетны для расширения библиотеки кейсов?</li>
+</ul>
+<hr />
+<p>Связанные документы: <a href="concept.md">concept.md</a>, <a href="architecture.md">architecture.md</a>, <a href="api.md">api.md</a>, <a href="PRINCIPLES.md">PRINCIPLES.md</a>, <a href="MODELS.md">MODELS.md</a>, <a href="INFRASTRUCTURE.md">INFRASTRUCTURE.md</a>, <a href="UI.md">UI.md</a>, <a href="ATLAS.md">ATLAS.md</a>, <a href="LANGUAGE_AND_TERMINOLOGY.md">LANGUAGE_AND_TERMINOLOGY.md</a>, <a href="COMPETITORS.md">COMPETITORS.md</a>.</p>
+
+  <div class="footer">Учебная симуляция. Не медицинское изделие. Только синтетические данные. Решение принимает преподаватель.<br>
+  Источник: docs/PROJECT_OVERVIEW.md · сгенерировано scripts/build_overview_html.py</div>
+</div>
+</body>
+</html>
