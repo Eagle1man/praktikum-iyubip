@@ -1,0 +1,99 @@
+/* Блок фактов и лицензионной атрибуции пластины.
+   Показывает только проверяемые данные из manifest.json: источник и лицензию
+   нельзя «исправлять» в интерфейсе, иначе атрибуция станет недостоверной. */
+
+.atlas-facts {
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+  padding: var(--sp-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.atlas-facts__list {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.atlas-facts__row {
+  display: grid;
+  grid-template-columns: minmax(160px, 220px) minmax(0, 1fr);
+  gap: var(--sp-2) var(--sp-4);
+  padding: var(--sp-3) 0;
+  border-bottom: 1px solid var(--line-1);
+}
+
+.atlas-facts__row:first-child {
+  padding-top: 0;
+}
+
+.atlas-facts__row:last-child {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.atlas-facts__term {
+  margin: 0;
+  font-size: var(--fs-2xs);
+  line-height: var(--lh-snug);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+
+.atlas-facts__detail {
+  margin: 0;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+  color: var(--ink-1);
+  overflow-wrap: anywhere;
+}
+
+.atlas-facts__link {
+  color: var(--primary);
+  text-decoration: underline;
+  text-decoration-color: var(--line-3);
+  text-underline-offset: 2px;
+}
+
+.atlas-facts__link:hover {
+  color: var(--primary-strong);
+  text-decoration-color: var(--primary-strong);
+}
+
+/* Фокус видим на тёмном фоне и не зависит от цвета мыши. */
+.atlas-facts__link:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.atlas-facts__muted {
+  color: var(--ink-3);
+}
+
+.atlas-facts__note-inline {
+  display: block;
+  margin-top: var(--sp-1);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--ink-3);
+}
+
+.atlas-facts__footer {
+  margin: 0;
+  padding-top: var(--sp-3);
+  border-top: 1px solid var(--line-1);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--ink-3);
+}
+
+@media (max-width: 640px) {
+  .atlas-facts__row {
+    grid-template-columns: 1fr;
+    gap: var(--sp-1);
+  }
+}

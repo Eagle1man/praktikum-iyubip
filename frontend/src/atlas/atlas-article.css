@@ -1,0 +1,328 @@
+/* Стили каркаса страницы анатомической пластины.
+   Почему отдельный файл: компонент автономен и не должен зависеть от ExplainPages.css. */
+
+.atlas-article {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  color: var(--ink-1);
+}
+
+.atlas-article__header {
+  padding-bottom: var(--sp-6, 24px);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.atlas-article__eyebrow {
+  margin: 0 0 var(--sp-3, 12px);
+  font: 600 var(--fs-xs, 11px) / 1.2 var(--font-mono, Consolas, monospace);
+  letter-spacing: var(--ls-wide, 0.08em);
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.atlas-article__title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4, 16px);
+  flex-wrap: wrap;
+}
+
+.atlas-article__title {
+  margin: 0;
+  font: 600 var(--fs-4xl, 38px) / var(--lh-tight, 1.12) var(--font-sans, "Segoe UI", sans-serif);
+  letter-spacing: var(--ls-tight, -0.02em);
+  color: var(--ink-1);
+  max-width: 20ch;
+}
+
+.atlas-article__license {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2, 8px);
+  padding: 8px 10px;
+  border: 1px solid var(--line-2);
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font: 600 var(--fs-xs, 11px) / 1.2 var(--font-mono, Consolas, monospace);
+  letter-spacing: 0.02em;
+  text-decoration: none;
+  white-space: nowrap;
+  min-height: 44px;
+  transition: border-color var(--dur-2, 200ms) var(--ease-out, ease),
+    color var(--dur-2, 200ms) var(--ease-out, ease);
+}
+
+.atlas-article__license:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.atlas-article__license:focus-visible,
+.atlas-article__other-link:focus-visible,
+.atlas-article__source-link:focus-visible {
+  outline: 2px solid transparent;
+  box-shadow: var(--focus-ring);
+}
+
+.atlas-article__license-mark {
+  color: var(--ink-3);
+}
+
+.atlas-article__lead {
+  margin: var(--sp-4, 16px) 0 0;
+  max-width: 72ch;
+  font-size: var(--fs-md, 14px);
+  line-height: var(--lh-normal, 1.55);
+  color: var(--ink-2);
+}
+
+/* Слот просмотра: координатор решает содержимое, здесь только рамка и отступы. */
+.atlas-article__viewer {
+  margin-top: var(--sp-6, 24px);
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+  min-width: 0;
+}
+
+.atlas-article__viewer:empty {
+  display: none;
+}
+
+/* Секции в стиле инженерного листа: номер + метка + содержимое. */
+.atlas-article__section {
+  display: grid;
+  grid-template-columns: minmax(120px, 220px) minmax(0, 1fr);
+  gap: var(--sp-5, 20px);
+  padding: var(--sp-6, 24px) 0;
+  border-top: 1px solid var(--line-1);
+}
+
+.atlas-article__section-head {
+  min-width: 0;
+}
+
+.atlas-article__section-index {
+  margin: 0 0 var(--sp-2, 8px);
+  font: 600 var(--fs-xs, 11px) / 1.2 var(--font-mono, Consolas, monospace);
+  letter-spacing: var(--ls-wide, 0.08em);
+  color: var(--primary);
+}
+
+.atlas-article__section-title {
+  margin: 0;
+  font: 600 var(--fs-lg, 16px) / var(--lh-snug, 1.3) var(--font-sans, "Segoe UI", sans-serif);
+  color: var(--ink-1);
+}
+
+.atlas-article__section-note {
+  margin: var(--sp-2, 8px) 0 0;
+  font-size: var(--fs-sm, 12px);
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+.atlas-article__section-body {
+  min-width: 0;
+}
+
+.atlas-article__text {
+  margin: 0;
+  max-width: 72ch;
+  font-size: var(--fs-md, 14px);
+  line-height: var(--lh-normal, 1.55);
+  color: var(--ink-2);
+}
+
+.atlas-article__limitations {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3, 12px);
+}
+
+.atlas-article__limitation {
+  position: relative;
+  padding-left: var(--sp-5, 20px);
+  font-size: var(--fs-md, 14px);
+  line-height: var(--lh-normal, 1.55);
+  color: var(--ink-2);
+  max-width: 72ch;
+}
+
+.atlas-article__limitation::before {
+  content: "—";
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--warning, var(--accent));
+  font-family: var(--font-mono, Consolas, monospace);
+}
+
+.atlas-article__warning {
+  margin: var(--sp-4, 16px) 0 0;
+  padding: var(--sp-3, 12px) var(--sp-4, 16px);
+  border: 1px solid rgba(242, 178, 76, 0.35);
+  background: var(--warning-soft, rgba(242, 178, 76, 0.12));
+  font-size: var(--fs-sm, 12px);
+  line-height: 1.6;
+  color: var(--ink-2);
+  max-width: 72ch;
+}
+
+.atlas-article__warning strong {
+  color: var(--warning, var(--accent));
+  font-weight: 600;
+}
+
+.atlas-article__chips {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2, 8px);
+}
+
+.atlas-article__chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--line-2);
+  background: var(--bg-1);
+  color: var(--ink-2);
+  font: 500 var(--fs-xs, 11px) / 1.2 var(--font-mono, Consolas, monospace);
+  letter-spacing: 0.01em;
+}
+
+.atlas-article__others {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--sp-4, 16px);
+}
+
+.atlas-article__other-item {
+  min-width: 0;
+}
+
+.atlas-article__other-link {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2, 8px);
+  min-height: 100%;
+  padding: var(--sp-4, 16px);
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color var(--dur-2, 200ms) var(--ease-out, ease),
+    background-color var(--dur-2, 200ms) var(--ease-out, ease);
+}
+
+.atlas-article__other-link:hover {
+  border-color: var(--line-3);
+  background: var(--surface-2);
+}
+
+.atlas-article__other-system {
+  margin: 0;
+  font: 600 var(--fs-xs, 11px) / 1.2 var(--font-mono, Consolas, monospace);
+  letter-spacing: var(--ls-wide, 0.08em);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.atlas-article__other-title {
+  margin: 0;
+  font: 600 var(--fs-md, 14px) / 1.35 var(--font-sans, "Segoe UI", sans-serif);
+  color: var(--ink-1);
+}
+
+.atlas-article__other-desc {
+  margin: 0;
+  font-size: var(--fs-sm, 12px);
+  line-height: 1.55;
+  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.atlas-article__other-cta {
+  margin-top: auto;
+  padding-top: var(--sp-3, 12px);
+  font: 600 var(--fs-xs, 11px) / 1.2 var(--font-mono, Consolas, monospace);
+  letter-spacing: 0.02em;
+  color: var(--primary);
+}
+
+.atlas-article__footer {
+  padding: var(--sp-5, 20px) 0 0;
+  border-top: 1px solid var(--line-1);
+}
+
+.atlas-article__legal {
+  margin: 0;
+  max-width: 78ch;
+  font-size: var(--fs-sm, 12px);
+  line-height: 1.7;
+  color: var(--ink-3);
+}
+
+.atlas-article__legal strong {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+
+.atlas-article__source-link {
+  color: var(--ink-2);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.atlas-article__source-link:hover {
+  color: var(--primary);
+}
+
+@media (max-width: 900px) {
+  .atlas-article__section {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-3, 12px);
+  }
+
+  .atlas-article__others {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .atlas-article__title {
+    font-size: var(--fs-3xl, 30px);
+    max-width: none;
+  }
+
+  .atlas-article__others {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 420px) {
+  .atlas-article__title-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atlas-article__license,
+  .atlas-article__other-link {
+    transition: none;
+  }
+}

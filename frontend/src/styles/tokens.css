@@ -45,6 +45,12 @@
   --danger-deep: #2a0c09;
   --surface-raised: #121c24;
 
+  /* «Бумага» анатомических пластин. Пластины — светлые изображения,
+     поэтому у них собственная поверхность, а не тёмная тема интерфейса. */
+  --paper: #f4f3ee;
+  --paper-edge: #d9d7cc;
+  --paper-ink: #171c1f;
+
   /* Типографика */
   --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, "SFMono-Regular", monospace;

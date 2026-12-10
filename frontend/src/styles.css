@@ -4,4 +4,6 @@
 @import "./components/ui/ui.css";
 @import "./components/shell.css";
 @import "./explain/explain.css";
+@import "./atlas/atlas-print.css";
+@import "./atlas/atlas-responsive.css";
 @import "./styles/print.css";

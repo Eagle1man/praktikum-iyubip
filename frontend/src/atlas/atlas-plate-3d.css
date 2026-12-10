@@ -1,0 +1,396 @@
+﻿/* 2.5D-просмотрщик анатомической пластины.
+   Стили изолированы в своём пространстве имён, чтобы не затрагивать плоский AtlasPlate. */
+
+.atlas-plate3d {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  min-width: 0;
+}
+
+.atlas-plate3d__views {
+  display: flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--line-2);
+  background: var(--surface-1);
+  width: fit-content;
+  max-width: 100%;
+}
+
+.atlas-plate3d__view {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink-3);
+  font: inherit;
+  font-size: var(--fs-sm);
+  padding: var(--sp-2) var(--sp-4);
+  cursor: pointer;
+  border-right: 1px solid var(--line-1);
+}
+
+.atlas-plate3d__view:last-child {
+  border-right: none;
+}
+
+.atlas-plate3d__view:hover {
+  color: var(--ink-1);
+}
+
+.atlas-plate3d__view.is-active {
+  color: var(--primary-ink);
+  background: var(--primary);
+  font-weight: 600;
+}
+
+.atlas-plate3d__view:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.atlas-plate3d__toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+}
+
+.atlas-plate3d__toolbar-label {
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+
+.atlas-plate3d__zoom {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--line-2);
+}
+
+.atlas-plate3d__zoom button {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-md);
+  min-width: 34px;
+  padding: 0 var(--sp-2);
+  cursor: pointer;
+}
+
+.atlas-plate3d__zoom button:hover:not(:disabled) {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
+
+.atlas-plate3d__zoom button:disabled {
+  color: var(--ink-4);
+  cursor: not-allowed;
+}
+
+.atlas-plate3d__zoom button:focus-visible,
+.atlas-plate3d__list-item:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.atlas-plate3d__zoom-value {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 56px;
+  padding: 0 var(--sp-2);
+  border-left: 1px solid var(--line-1);
+  border-right: 1px solid var(--line-1);
+  font-size: var(--fs-sm);
+  color: var(--ink-1);
+}
+
+.atlas-plate3d__reset {
+  border-left: 1px solid var(--line-2) !important;
+  font-size: var(--fs-sm) !important;
+  padding: 0 var(--sp-3) !important;
+}
+
+.atlas-plate3d__hint {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-4);
+  max-width: 52ch;
+}
+
+.atlas-plate3d__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+  gap: var(--sp-4);
+  align-items: start;
+}
+
+/* Перспектива задаётся на внешнем контейнере, чтобы наклонялся только лист пластины. */
+.atlas-plate3d__perspective {
+  perspective: 1200px;
+  min-width: 0;
+}
+
+.atlas-plate3d__tilt {
+  position: relative;
+  transform: rotateX(0deg) rotateY(0deg) translateZ(0);
+  transform-origin: center center;
+  transition: transform 150ms var(--ease-out);
+  will-change: transform;
+  background: var(--paper);
+  border: 1px solid var(--paper-edge);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 2px 4px rgba(0, 0, 0, 0.22),
+    0 10px 24px rgba(0, 0, 0, 0.3),
+    0 24px 48px rgba(0, 0, 0, 0.28);
+}
+
+.atlas-plate3d__glare {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.24) 0%,
+    rgba(255, 255, 255, 0.08) 28%,
+    rgba(255, 255, 255, 0) 58%
+  );
+  mix-blend-mode: screen;
+}
+
+.atlas-plate3d__stage {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(var(--sp-3), 2vw, var(--sp-6));
+  background: var(--paper);
+  touch-action: pan-y;
+}
+
+.atlas-plate3d__stage.is-zoomed {
+  cursor: grab;
+  touch-action: none;
+}
+
+.atlas-plate3d__stage.is-zoomed:active {
+  cursor: grabbing;
+}
+
+.atlas-plate3d__canvas {
+  transform-origin: center center;
+  transition: transform 120ms var(--ease-out);
+  will-change: transform;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.atlas-plate3d__svg {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.atlas-plate3d__svg svg {
+  display: block;
+  /* width: 100% задаёт пластине ширину контейнера: с width: auto интринсик-ширина
+     SVG (например 745px у зуба) вылезала за экран на телефоне. */
+  width: 100%;
+  height: auto;
+  max-width: 100%;
+  max-height: 76vh;
+}
+
+.atlas-plate3d__svg svg text {
+  cursor: pointer;
+  transition: opacity 140ms var(--ease-out);
+}
+
+.atlas-plate3d__stage.is-focused .atlas-plate3d__svg svg text {
+  opacity: 0.18;
+}
+
+.atlas-plate3d__stage.is-focused .atlas-plate3d__svg svg text.atlas-label--active {
+  opacity: 1;
+  font-weight: 700;
+}
+
+.atlas-plate3d__img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 76vh;
+  margin: 0 auto;
+}
+
+.atlas-plate3d__side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+}
+
+.atlas-plate3d__side-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.atlas-plate3d__side-title {
+  margin: 0;
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.atlas-plate3d__side-count {
+  font-size: var(--fs-xs);
+  color: var(--ink-4);
+}
+
+.atlas-plate3d__list {
+  list-style: none;
+  margin: 0;
+  padding: var(--sp-1);
+  max-height: 46vh;
+  overflow: auto;
+}
+
+.atlas-plate3d__list-item {
+  appearance: none;
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  text-align: left;
+  display: grid;
+  grid-template-columns: 2.2em minmax(0, 1fr);
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  cursor: pointer;
+}
+
+.atlas-plate3d__list-item:hover {
+  background: var(--surface-2);
+  color: var(--ink-1);
+}
+
+.atlas-plate3d__list-item.is-active {
+  background: var(--primary-soft);
+  color: var(--ink-1);
+  box-shadow: inset 2px 0 0 var(--primary);
+}
+
+.atlas-plate3d__list-num {
+  color: var(--ink-4);
+  font-size: var(--fs-2xs);
+}
+
+.atlas-plate3d__list-item.is-active .atlas-plate3d__list-num {
+  color: var(--primary);
+}
+
+.atlas-plate3d__side-empty,
+.atlas-plate3d__side-note {
+  margin: 0;
+  padding: 0 var(--sp-4) var(--sp-3);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--ink-3);
+}
+
+.atlas-plate3d__side-note {
+  border-top: 1px solid var(--line-1);
+  padding-top: var(--sp-3);
+}
+
+.atlas-plate3d__credit {
+  border-top: 1px solid var(--line-1);
+  padding-top: var(--sp-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.atlas-plate3d__credit-main,
+.atlas-plate3d__credit-links,
+.atlas-plate3d__credit-note {
+  margin: 0;
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+}
+
+.atlas-plate3d__credit-links a {
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.atlas-plate3d__credit-links a:hover {
+  color: var(--primary-strong);
+}
+
+.atlas-plate3d__credit-note {
+  color: var(--ink-4);
+}
+
+@media (max-width: 900px) {
+  .atlas-plate3d__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .atlas-plate3d__list {
+    max-height: 32vh;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atlas-plate3d__tilt,
+  .atlas-plate3d__canvas,
+  .atlas-plate3d__svg svg text {
+    transition: none;
+  }
+}
+
+@media print {
+  .atlas-plate3d__toolbar,
+  .atlas-plate3d__views {
+    display: none;
+  }
+
+  .atlas-plate3d__tilt {
+    box-shadow: none;
+    border: 1px solid var(--paper-edge);
+    transform: none !important;
+  }
+
+  .atlas-plate3d__glare {
+    display: none;
+  }
+
+  .atlas-plate3d__layout {
+    grid-template-columns: 1fr;
+  }
+
+  .atlas-plate3d__canvas {
+    transform: none !important;
+  }
+}
