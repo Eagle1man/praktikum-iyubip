@@ -1,4 +1,11 @@
 import type { ReactNode } from "react";
+import { Button } from "./ui/Button";
+import { Callout } from "./ui/Callout";
+import { EmptyState as UIEmptyState } from "./ui/EmptyState";
+import { Skeleton } from "./ui/Skeleton";
+
+// Совместимый слой: старые страницы импортируют LoadingState/ErrorState/EmptyState.
+// Реализация переведена на новый UI-кит, чтобы состояния не зависели от старых CSS-классов.
 
 interface LoadingStateProps {
   label?: string;
@@ -7,8 +14,8 @@ interface LoadingStateProps {
 export function LoadingState({ label = "Загрузка…" }: LoadingStateProps) {
   return (
     <div className="async-state" role="status" aria-live="polite">
-      <span className="spinner" aria-hidden="true" />
-      <span>{label}</span>
+      <Skeleton lines={4} height={18} />
+      <p className="async-state__label">{label}</p>
     </div>
   );
 }
@@ -29,19 +36,20 @@ export function ErrorState({
   children,
 }: ErrorStateProps) {
   return (
-    <div className="card card-error" role="alert">
-      <strong>{title}</strong>
-      {message && <p>{message}</p>}
-      {hint && <p className="hint">{hint}</p>}
-      <div className="state-actions">
-        {onRetry && (
-          <button type="button" className="btn btn-secondary" onClick={onRetry}>
-            Повторить
-          </button>
-        )}
-        {children}
-      </div>
-    </div>
+    <Callout tone="danger" title={title} className="async-state" role="alert">
+      {message ? <p>{message}</p> : null}
+      {hint ? <p className="async-state__hint">{hint}</p> : null}
+      {(onRetry || children) && (
+        <div className="async-state__actions">
+          {onRetry ? (
+            <Button variant="secondary" onClick={onRetry}>
+              Повторить
+            </Button>
+          ) : null}
+          {children}
+        </div>
+      )}
+    </Callout>
   );
 }
 
@@ -53,10 +61,10 @@ interface EmptyStateProps {
 
 export function EmptyState({ title, message, children }: EmptyStateProps) {
   return (
-    <div className="card card-muted">
-      <strong>{title}</strong>
-      {message && <p>{message}</p>}
-      {children}
-    </div>
+    <UIEmptyState
+      title={title}
+      text={message}
+      action={children ? <div className="async-state__actions">{children}</div> : undefined}
+    />
   );
 }

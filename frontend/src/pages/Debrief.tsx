@@ -2,8 +2,15 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { getCase, getDebrief, getSession } from "../api/client";
 import { EmptyState, ErrorState, LoadingState } from "../components/AsyncState";
-import { formatDateTime, formatTime } from "../constants";
+import { Badge } from "../components/ui/Badge";
+import { Button, buttonClass } from "../components/ui/Button";
+import { Meter } from "../components/ui/Meter";
+import { Panel } from "../components/ui/Panel";
+import { ProgressRing } from "../components/ui/ProgressRing";
+import { SectionHeader } from "../components/ui/SectionHeader";
+import { Stat } from "../components/ui/Stat";
 import type { ScoreReport, SessionState } from "../types";
+import "./Debrief.css";
 
 interface LoadResult {
   report: ScoreReport;
@@ -11,11 +18,16 @@ interface LoadResult {
   caseTitle: string | null;
 }
 
-interface TimelineEntry {
-  key: string;
-  time: string;
-  label: string;
-  kind: "action" | "red_flag";
+function scoreTone(percent: number): "danger" | "accent" | "success" {
+  if (percent < 50) return "danger";
+  if (percent < 75) return "accent";
+  return "success";
+}
+
+function formatDateTimeRu(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("ru-RU");
 }
 
 export default function Debrief() {
@@ -27,7 +39,7 @@ export default function Debrief() {
   const [error, setError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(0);
 
-  // Один POST /debrief на ключ (sessionId, retry) даже в StrictMode.
+  // Один POST /debrief на пару (sessionId, retry) даже в StrictMode.
   const loadCacheRef = useRef<{
     key: string;
     promise: Promise<LoadResult>;
@@ -87,205 +99,287 @@ export default function Debrief() {
     };
   }, [sessionId, retryKey]);
 
-  const timeline = useMemo<TimelineEntry[]>(() => {
-    if (!session) return [];
-    const entries: TimelineEntry[] = [
-      ...session.actions_taken.map((action) => ({
-        key: `action-${action.action_id}-${action.performed_at}`,
-        time: action.performed_at,
-        label: action.label,
-        kind: "action" as const,
-      })),
-      ...session.red_flags_triggered.map((flag) => ({
-        key: `flag-${flag.flag_id}-${flag.detected_at}`,
-        time: flag.detected_at,
-        label: flag.description,
-        kind: "red_flag" as const,
-      })),
-    ];
-    return entries.sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
-  }, [session]);
+  const percent = useMemo(() => {
+    if (!report || report.max_points <= 0) return 0;
+    return Math.round((report.total_points / report.max_points) * 100);
+  }, [report]);
+
+  const tone = scoreTone(percent);
 
   if (loading) {
     return (
-      <div className="page">
-        <LoadingState label="Формируем черновик разбора…" />
+      <div className="debrief-page">
+        <LoadingState label="Загружаем черновик разбора…" />
       </div>
     );
   }
 
   if (error || !report) {
     return (
-      <div className="page">
+      <div className="debrief-page">
         <ErrorState
           title="Не удалось получить разбор"
-          message={error ?? "Сервер вернул пустой ответ."}
-          hint="Разбор формируется после завершения учебной сессии. Если сессия ещё активна, вернитесь к кейсу и завершите её. Или включите демо-режим."
+          message={error ?? "Сервер не вернул данные разбора."}
+          hint="Проверьте соединение с сервером или повторите запрос. Если сессия ещё идёт, вернитесь в библиотеку кейсов."
           onRetry={() => setRetryKey((key) => key + 1)}
         >
-          <Link to="/cases" className="btn btn-secondary">
-            К библиотеке кейсов
+          <Link to="/cases" className={buttonClass({ variant: "secondary" })}>
+            К кейсам
           </Link>
         </ErrorState>
       </div>
     );
   }
 
-  const percent =
-    report.max_points > 0
-      ? Math.round((report.total_points / report.max_points) * 100)
-      : 0;
+  const metaLine = `${report.session_id} · ${report.case_id} · ${formatDateTimeRu(report.generated_at)}`;
 
   return (
-    <div className="page">
-      <div className="page-header">
-        <div>
-          <p className="eyebrow">Разбор сессии</p>
-          <h1>{caseTitle ? `Разбор: ${caseTitle}` : "Разбор кейса"}</h1>
-          <p className="page-lead">
-            Черновик результатов учебной сессии помогает увидеть сильные стороны и
-            зоны роста. Это не итоговая оценка.
+    <div className="debrief-page">
+      <header className="debrief-header">
+        <div className="debrief-header__main">
+          <p className="kicker debrief-kicker">РАЗБОР СЕССИИ · ЧЕРНОВИК</p>
+          <h1 className="debrief-title">Черновик разбора</h1>
+          {caseTitle ? <p className="debrief-case-title">{caseTitle}</p> : null}
+          <p className="debrief-meta mono" aria-label="Идентификаторы и время формирования">
+            {metaLine}
           </p>
         </div>
-        <div className="header-actions">
-          <Link to="/cases" className="btn btn-secondary">
-            К библиотеке кейсов
+        <div className="debrief-actions">
+          <Link to="/cases" className={buttonClass({ variant: "secondary" })}>
+            К кейсам
           </Link>
+          <Button type="button" variant="ghost" onClick={() => window.print()}>
+            Печать
+          </Button>
         </div>
-      </div>
+      </header>
 
-      <div className="notice notice-warning notice-strong">
-        <strong>Черновик. Требует проверки преподавателем.</strong>{" "}
-        {report.draft_notice}
-      </div>
-
-      <div className="debrief-summary">
-        <section className="card debrief-total" aria-labelledby="total-title">
-          <h2 id="total-title">Черновой балл</h2>
-          <p className="debrief-total__value">
-            {report.total_points} <span>/ {report.max_points}</span>
-          </p>
-          <div
-            className="progress"
-            role="progressbar"
-            aria-valuemin={0}
-            aria-valuemax={report.max_points}
-            aria-valuenow={report.total_points}
-            aria-label="Черновой балл демо-разбора"
-          >
-            <span className="progress__bar" style={{ width: `${percent}%` }} />
+            {report.draft ? (
+        <div className="debrief-callout debrief-callout--warning" role="note" aria-label="Статус черновика">
+          <div className="debrief-callout__marker" aria-hidden="true" />
+          <div className="debrief-callout__body">
+            <p className="debrief-callout__title">Черновик · учебная симуляция</p>
+            <p className="debrief-callout__text">
+              Учебная симуляция, не медицинское изделие. Оценка сформирована автоматически и не является итоговой. Итоговое решение принимает преподаватель.
+              {report.draft_notice ? ` ${report.draft_notice}` : ""}
+            </p>
           </div>
-          <p className="hint">
-            {percent}% демо-чеклиста. Не итоговая оценка: её выставляет преподаватель.
-          </p>
-          <p className="hint">
-            Сформировано: {formatDateTime(report.generated_at)}
-          </p>
-        </section>
-
-        <section className="card" aria-labelledby="summary-title">
-          <div className="panel-header">
-            <h2 id="summary-title">Краткий итог</h2>
-            <span className="badge badge-muted">
-              {report.draft ? "черновик ИИ" : "проверено"}
-            </span>
+        </div>
+      ) : (
+        <div className="debrief-callout debrief-callout--neutral" role="status" aria-label="Статус проверки">
+          <div className="debrief-callout__marker" aria-hidden="true" />
+          <div className="debrief-callout__body">
+            <p className="debrief-callout__title">Проверено преподавателем</p>
+            <p className="debrief-callout__text">
+              Учебная симуляция, не медицинское изделие. Черновик разбора сверен или подтверждён; итоговое решение по оценке принимает преподаватель.
+            </p>
           </div>
-          <p className="summary-text">{report.summary}</p>
-          <p className="disclaimer-inline">
-            Сессия: {report.session_id} · Кейс: {report.case_id}
-          </p>
-        </section>
-      </div>
+        </div>
+      )}
 
-      <div className="debrief-layout">
-        <section className="card" aria-labelledby="items-title">
-          <div className="panel-header">
-            <h2 id="items-title">Черновик оценки по критериям</h2>
-            <span className="badge badge-muted">{report.items.length} пунктов</span>
-          </div>
-
-          {report.items.length === 0 ? (
-            <EmptyState
-              title="Критерии не переданы"
-              message="Сервер не вернул пункты оценки. Разбор требует ручной проверки преподавателем."
+      <section className="debrief-summary" aria-labelledby="debrief-summary-title">
+        <div className="debrief-summary__ring-card">
+          <p className="kicker debrief-block-label" id="debrief-summary-title">Сводка</p>
+          <div className="debrief-ring-wrap">
+            <ProgressRing
+              value={report.total_points}
+              max={report.max_points}
+              size={180}
+              stroke={8}
+              tone={tone}
+              label={`${percent}%`}
+              aria-label={`Итоговый балл: ${report.total_points} из ${report.max_points}, ${percent} процентов`}
             />
-          ) : (
-            <div className="score-list">
+          </div>
+          <p className="debrief-ring-note">
+            <span className="debrief-ring-note__mark" aria-hidden="true">—</span>
+            <span>Ориентир, не итоговая оценка</span>
+          </p>
+        </div>
+
+        <div className="debrief-summary__details">
+          <div className="debrief-stats">
+            <Stat label="Баллы" value={report.total_points} tone={tone} />
+            <Stat label="Максимум" value={report.max_points} tone="muted" />
+            <Stat label="Критериев" value={report.items.length} tone="info" />
+            <Stat label="Доля" value={percent} unit="%" tone={tone} />
+          </div>
+          <div className="debrief-summary-text">
+            <p className="debrief-summary-text__label">Краткий итог</p>
+            <p className="debrief-summary-text__body">{report.summary}</p>
+          </div>
+        </div>
+      </section>
+
+      <Panel
+        className="debrief-criteria-panel"
+        title="Критерии"
+        subtitle="Каждый пункт — ориентир для разбора, а не автоматическое решение."
+        actions={
+          <Badge tone="muted" variant="outline" mono>
+            {report.items.length} шт.
+          </Badge>
+        }
+      >
+        {report.items.length === 0 ? (
+          <EmptyState
+            title="Критерии не сформированы"
+            message="Сервер не вернул критерии оценки. Разбор нужно проверить вручную."
+          />
+        ) : (
+          <>
+            <div className="debrief-table-wrap">
+              <table className="table debrief-table">
+                <caption className="sr-only">Оценка по критериям сессии</caption>
+                <thead>
+                  <tr>
+                    <th scope="col" className="debrief-col-criterion">Критерий</th>
+                    <th scope="col" className="debrief-col-score">Балл</th>
+                    <th scope="col" className="debrief-col-status">Статус</th>
+                    <th scope="col" className="debrief-col-comment">Комментарий</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report.items.map((item, index) => (
+                    <tr key={`${item.criterion}-${index}`} className="debrief-row">
+                      <th scope="row" className="debrief-criterion-cell">
+                        <span className="debrief-criterion-name">{item.criterion}</span>
+                      </th>
+                      <td className="debrief-score-cell">
+                        <div className="debrief-score-cell__inner">
+                          <Meter
+                            value={item.points}
+                            max={item.max_points}
+                            tone={item.passed ? "success" : "danger"}
+                            size="sm"
+                            label={`Балл по критерию: ${item.criterion}`}
+                            className="debrief-meter"
+                          />
+                          <span className="debrief-score-value mono">
+                            {item.points} / {item.max_points}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="debrief-status-cell">
+                        <Badge
+                          tone={item.passed ? "success" : "danger"}
+                          variant="soft"
+                        >
+                          {item.passed ? "зачтено" : "не зачтено"}
+                        </Badge>
+                      </td>
+                      <td className="debrief-comment-cell">
+                        {item.comment ? (
+                          <p className="debrief-comment">{item.comment}</p>
+                        ) : (
+                          <p className="debrief-comment debrief-comment--empty">—</p>
+                        )}
+                        {item.evidence ? (
+                          <p className="debrief-evidence mono">
+                            <span className="debrief-evidence__label">основание: </span>
+                            {item.evidence}
+                          </p>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="debrief-criteria-cards" aria-label="Оценка по критериям">
               {report.items.map((item, index) => (
-                <div
+                <article
                   key={`${item.criterion}-${index}`}
-                  className={`score-item ${item.passed ? "score-ok" : "score-missed"}`}
+                  className={`debrief-criterion-card ${item.passed ? "is-passed" : "is-missed"}`}
                 >
-                  <div className="score-item__header">
-                    <span className="score-item__criterion">{item.criterion}</span>
-                    <span
-                      className={`score-badge ${item.passed ? "score-ok" : "score-missed"}`}
-                    >
-                      {item.passed ? "Засчитано" : "Не засчитано"} · {item.points}/
-                      {item.max_points}
+                  <div className="debrief-criterion-card__top">
+                    <h3 className="debrief-criterion-card__title">{item.criterion}</h3>
+                    <Badge tone={item.passed ? "success" : "danger"} variant="soft">
+                      {item.passed ? "зачтено" : "не зачтено"}
+                    </Badge>
+                  </div>
+                  <div className="debrief-criterion-card__score">
+                    <Meter
+                      value={item.points}
+                      max={item.max_points}
+                      tone={item.passed ? "success" : "danger"}
+                      size="sm"
+                      label={`Балл по критерию: ${item.criterion}`}
+                    />
+                    <span className="debrief-score-value mono">
+                      {item.points} / {item.max_points}
                     </span>
                   </div>
-                  {item.comment && (
-                    <p className="score-item__comment">{item.comment}</p>
+                  {item.comment ? (
+                    <p className="debrief-comment">{item.comment}</p>
+                  ) : (
+                    <p className="debrief-comment debrief-comment--empty">Комментарий отсутствует.</p>
                   )}
-                  {item.evidence && (
-                    <p className="score-item__evidence">
-                      <span className="label">Основание:</span> {item.evidence}
+                  {item.evidence ? (
+                    <p className="debrief-evidence mono">
+                      <span className="debrief-evidence__label">основание: </span>
+                      {item.evidence}
                     </p>
-                  )}
-                </div>
+                  ) : null}
+                </article>
               ))}
             </div>
-          )}
+          </>
+        )}
+      </Panel>
 
-          <p className="disclaimer-inline">
-            Любой пункт может быть изменён преподавателем после проверки исходной
-            сессии.
-          </p>
-        </section>
-
-        <section className="card" aria-labelledby="timeline-title">
-          <div className="panel-header">
-            <h2 id="timeline-title">Таймлайн сессии</h2>
-            <span className="badge badge-muted">{timeline.length} событий</span>
-          </div>
-
-          {timeline.length === 0 ? (
-            <p className="muted">
-              События не загружены или в сессии не было действий и красных флагов.
-            </p>
-          ) : (
-            <ol className="timeline">
-              {timeline.map((event) => (
-                <li
-                  key={event.key}
-                  className={`timeline-item timeline-${event.kind}`}
-                >
-                  <div className="timeline-meta">
-                    <span className="timeline-time">{formatTime(event.time)}</span>
-                    <span className="timeline-kind">
-                      {event.kind === "action" ? "Действие" : "Красный флаг"}
-                    </span>
-                  </div>
-                  <div className="timeline-label">{event.label}</div>
-                </li>
-              ))}
-            </ol>
-          )}
-        </section>
-      </div>
-
-      <section className="card card-muted">
-        <h2>Что дальше</h2>
-        <ul className="plain-list">
-          <li>Обсудите с преподавателем спорные пункты и пропущенные действия.</li>
-          <li>При необходимости повторите кейс и сравните ход решений.</li>
-          <li>
-            Помните: симулятор — для тренировки, а не для реальных клинических
-            решений.
+      <section className="debrief-explain" aria-labelledby="debrief-explain-title">
+        <SectionHeader
+          eyebrow="Справка"
+          title="Как читать разбор"
+          lead="Разбор помогает увидеть ход решения. Он не заменяет проверку преподавателя."
+          id="debrief-explain-title"
+        />
+        <ol className="debrief-explain-list">
+          <li className="debrief-explain-item">
+            <span className="debrief-explain-num mono" aria-hidden="true">01</span>
+            <div className="debrief-explain-body">
+              <p className="debrief-explain-heading">Баллы ориентировочные</p>
+              <p className="debrief-explain-text">
+                Процент и сумма баллов показывают предварительный итог. Они помогают быстро увидеть сильные и слабые места, но не являются итоговой оценкой.
+              </p>
+            </div>
           </li>
-        </ul>
+          <li className="debrief-explain-item">
+            <span className="debrief-explain-num mono" aria-hidden="true">02</span>
+            <div className="debrief-explain-body">
+              <p className="debrief-explain-heading">Критерий связан с действием</p>
+              <p className="debrief-explain-text">
+                Каждый критерий опирается на действие или реплику в сессии. Если у пункта есть основание, оно указано под комментарием.
+              </p>
+            </div>
+          </li>
+          <li className="debrief-explain-item">
+            <span className="debrief-explain-num mono" aria-hidden="true">03</span>
+            <div className="debrief-explain-body">
+              <p className="debrief-explain-heading">Решение принимает преподаватель</p>
+              <p className="debrief-explain-text">
+                Окончательное решение по оценке, зачёту и замечаниям принимает преподаватель. При сомнении опирайтесь на материалы кейса и запись сессии.
+              </p>
+            </div>
+          </li>
+        </ol>
       </section>
+
+      <footer className="debrief-footer-note">
+        <p className="debrief-footer-note__text">
+          <span className="mono">session:</span> {report.session_id}
+          <span className="debrief-footer-note__sep" aria-hidden="true"> / </span>
+          <span className="mono">case:</span> {report.case_id}
+          {session ? (
+            <>
+              <span className="debrief-footer-note__sep" aria-hidden="true"> / </span>
+              <span className="mono">status:</span> {session.status}
+            </>
+          ) : null}
+        </p>
+      </footer>
     </div>
   );
 }

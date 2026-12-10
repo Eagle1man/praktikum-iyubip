@@ -1,0 +1,112 @@
+:root {
+  /* Фон и поверхности */
+  --bg-0: #070c10;
+  --bg-1: #0b1219;
+  --bg-2: #101a22;
+  --bg-3: #16232d;
+  --surface-1: #0e1720;
+  --surface-2: #13202a;
+  --surface-3: #1a2b36;
+
+  /* Линии */
+  --line-1: #1e2e3a;
+  --line-2: #2a3f4e;
+  --line-3: #3a5568;
+  --grid: rgba(58, 85, 104, 0.22);
+
+  /* Текст */
+  --ink-1: #e8f1f6;
+  --ink-2: #a9beca;
+  --ink-3: #6f8898;
+  --ink-4: #4a6070;
+
+  /* Акценты */
+  --primary: #3fd9be;
+  --primary-strong: #7cf0da;
+  --primary-soft: rgba(63, 217, 190, 0.12);
+  --primary-ink: #04231f;
+  --accent: #f2b24c;
+  --accent-soft: rgba(242, 178, 76, 0.12);
+  --accent-ink: #2a1c04;
+  --info: #6fc3ff;
+  --info-soft: rgba(111, 195, 255, 0.12);
+  --danger: #ff6b5a;
+  --danger-soft: rgba(255, 107, 90, 0.12);
+  --success: #6ee7a0;
+  --success-soft: rgba(110, 231, 160, 0.12);
+  --warning: #f2b24c;
+  --warning-soft: rgba(242, 178, 76, 0.12);
+
+  /* Производные оттенки: текст на тёмном и заливки бейджей.
+     Вынесены в токены, потому что встречаются в нескольких модулях. */
+  --danger-strong: #ffb4aa;
+  --info-deep: #061621;
+  --success-deep: #062112;
+  --danger-deep: #2a0c09;
+  --surface-raised: #121c24;
+
+  /* Типографика */
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, "SFMono-Regular", monospace;
+  --fs-2xs: 10px;
+  --fs-xs: 11px;
+  --fs-sm: 12px;
+  --fs-md: 14px;
+  --fs-lg: 16px;
+  --fs-xl: 19px;
+  --fs-2xl: 24px;
+  --fs-3xl: 30px;
+  --fs-4xl: 38px;
+  --fs-5xl: 52px;
+  --lh-tight: 1.12;
+  --lh-snug: 1.3;
+  --lh-normal: 1.55;
+  --ls-tight: -0.02em;
+  --ls-wide: 0.08em;
+
+  /* Отступы (шаг 4px) */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-7: 32px;
+  --sp-8: 40px;
+  --sp-9: 56px;
+  --sp-10: 72px;
+  --sp-11: 96px;
+
+  /* Радиусы: инженерный лист — почти ноль */
+  --r-0: 0px;
+  --r-1: 2px;
+  --r-2: 4px;
+  --r-3: 6px;
+  --r-pill: 999px;
+
+  /* Тени и свечения */
+  --shadow-1: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px rgba(0, 0, 0, 0.35);
+  --shadow-2: 0 20px 60px rgba(0, 0, 0, 0.45);
+  --glow-primary: 0 0 0 1px rgba(63, 217, 190, 0.25), 0 0 24px rgba(63, 217, 190, 0.14);
+
+  /* Движение */
+  --dur-1: 120ms;
+  --dur-2: 200ms;
+  --dur-3: 320ms;
+  --dur-4: 560ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* Раскладка */
+  --w-max: 1320px;
+  --w-narrow: 760px;
+  --h-header: 60px;
+  --w-rail: 236px;
+  --z-header: 40;
+  --z-popover: 60;
+  --z-modal: 80;
+
+  /* Фокус и выделение: общие токены, чтобы не размазывать значения по компонентам */
+  --focus-ring: 0 0 0 2px var(--bg-0), 0 0 0 3px var(--primary);
+  --selection: rgba(63, 217, 190, 0.28);
+}
