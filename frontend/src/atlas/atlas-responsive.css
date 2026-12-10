@@ -1,0 +1,116 @@
+﻿/* Адаптация атласа для планшетов и телефонов.
+   Только переопределения поверх atlas.css: здесь нет базовых правил,
+   чтобы не расходиться с ними при будущих правках. */
+
+@media (pointer: coarse) {
+  /* На таче убираем серую вспышку при нажатии на интерактивные элементы атласа. */
+  .atlas-plate3d__view,
+  .atlas-plate3d__zoom button,
+  .atlas-plate3d__list-item {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+@media (max-width: 1024px) {
+  /* На планшете подсказка переносится свободнее, чтобы не давить на блок масштаба. */
+  .atlas-plate3d__hint {
+    max-width: 40ch;
+  }
+}
+
+@media (max-width: 1024px) and (min-width: 901px) {
+  /* Между 901px и 1024px оставляем две колонки, но даём изображению больше места.
+     Диапазон с min-width не перебивает базовое правило 900px (одна колонка). */
+  .atlas-plate3d__layout {
+    grid-template-columns: minmax(0, 1fr) minmax(200px, 260px);
+  }
+}
+
+@media (max-width: 768px) {
+  /* Панель управления раскладывается в две строки: подпись и масштаб остаются
+     на первой строке, а подсказка уходит на вторую на всю ширину. */
+  .atlas-plate3d__toolbar {
+    align-items: flex-start;
+  }
+
+  .atlas-plate3d__zoom {
+    flex: 1 1 220px;
+  }
+
+  .atlas-plate3d__zoom button {
+    /* Минимальная зона нажатия 40×40px для тача. */
+    min-width: 40px;
+    min-height: 40px;
+  }
+
+  .atlas-plate3d__zoom-value {
+    flex: 1;
+  }
+
+  .atlas-plate3d__hint {
+    width: 100%;
+    max-width: none;
+  }
+
+  /* Пластина занимает всю ширину, отступы минимальные, чтобы изображение было крупнее. */
+  .atlas-plate3d__stage {
+    padding: var(--sp-2);
+  }
+
+  /* Кнопки проекций переносятся и занимают всю ширину для удобного нажатия. */
+  .atlas-plate3d__views {
+    width: 100%;
+  }
+
+  .atlas-plate3d__view {
+    flex: 1 1 auto;
+    min-height: 40px;
+    text-align: center;
+  }
+}
+
+@media (max-width: 480px) {
+  /* Значение масштаба компактнее, чтобы группа кнопок помещалась в одну строку. */
+  .atlas-plate3d__zoom-value {
+    min-width: 48px;
+  }
+
+  /* Подписи в списке структур мельче, чтобы длинные названия не раздували строки. */
+  .atlas-plate3d__list-item {
+    font-size: var(--fs-xs);
+  }
+
+  /* Атрибуция компактнее: ссылки в столбик, чтобы не ломать строку на узком экране. */
+  .atlas-plate3d__credit {
+    padding-top: var(--sp-2);
+    gap: var(--sp-2);
+  }
+
+  .atlas-plate3d__credit-links a {
+    display: block;
+    width: fit-content;
+  }
+
+  /* Разделитель « · » скрываем, потому что ссылки стали блочными. */
+  .atlas-plate3d__credit-links span[aria-hidden="true"] {
+    display: none;
+  }
+}
+
+@media (max-width: 360px) {
+  /* На очень узком экране убираем горизонтальные отступы панели,
+     чтобы элементы управления занимали всю доступную ширину. */
+  .atlas-plate3d__toolbar {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .atlas-plate3d__zoom {
+    width: 100%;
+    flex-basis: 100%;
+  }
+
+  .atlas-plate3d__zoom button {
+    flex: 1 1 auto;
+  }
+}

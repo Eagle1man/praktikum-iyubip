@@ -1,0 +1,241 @@
+/* Алфавитный указатель анатомических структур.
+   Отдельный блок, чтобы его можно было встроить в каталог атласа без правок чужих стилей. */
+
+.atlas-index {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.atlas-index__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+}
+
+.atlas-index__heading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.atlas-index__kicker {
+  margin: 0;
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.atlas-index__title {
+  margin: 0;
+  font-size: var(--fs-xl);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--ls-tight);
+  color: var(--ink-1);
+}
+
+.atlas-index__count {
+  margin: 0;
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+
+.atlas-index__count-label {
+  color: var(--ink-3);
+}
+
+.atlas-index__count-value {
+  color: var(--primary);
+  font-size: var(--fs-md);
+}
+
+/* Панель букв: якоря по группам. Неактивные отключены, чтобы не обещать пустой переход. */
+.atlas-index__letters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+}
+
+.atlas-index__letter {
+  appearance: none;
+  border: 1px solid var(--line-1);
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 var(--sp-2);
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
+}
+
+.atlas-index__letter:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: var(--line-2);
+  color: var(--ink-1);
+}
+
+.atlas-index__letter.is-active {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--primary-strong);
+  box-shadow: inset 0 -2px 0 var(--primary);
+}
+
+.atlas-index__letter:disabled {
+  color: var(--ink-4);
+  border-color: var(--line-1);
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.atlas-index__letter:focus-visible,
+.atlas-index__ref-link:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.atlas-index__empty {
+  margin: 0;
+  padding: var(--sp-5) var(--sp-4);
+  border: 1px dashed var(--line-2);
+  background: var(--surface-1);
+  color: var(--ink-3);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+}
+
+.atlas-index__groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+}
+
+.atlas-index__group {
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+  /* Отступ при scrollIntoView, чтобы заголовок группы не прилипал к верхнему краю. */
+  scroll-margin-top: var(--sp-6);
+}
+
+.atlas-index__group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--line-1);
+  background: var(--surface-2);
+}
+
+.atlas-index__group-letter {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-lg);
+  line-height: 1;
+  color: var(--primary);
+}
+
+.atlas-index__group-count {
+  font-size: var(--fs-xs);
+  color: var(--ink-4);
+}
+
+.atlas-index__terms {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.atlas-index__term {
+  display: grid;
+  grid-template-columns: minmax(140px, 280px) minmax(0, 1fr);
+  gap: var(--sp-3);
+  align-items: start;
+  padding: var(--sp-3) var(--sp-4);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.atlas-index__term:last-child {
+  border-bottom: none;
+}
+
+.atlas-index__term-name {
+  color: var(--ink-1);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  font-weight: 500;
+}
+
+.atlas-index__term-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-3);
+  align-items: baseline;
+  min-width: 0;
+}
+
+.atlas-index__ref {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.atlas-index__ref-sep {
+  color: var(--ink-4);
+}
+
+.atlas-index__ref-link {
+  color: var(--primary);
+  font-size: var(--fs-sm);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.atlas-index__ref-link:hover {
+  color: var(--primary-strong);
+}
+
+.atlas-index__ref-system {
+  font-size: var(--fs-xs);
+  color: var(--ink-3);
+}
+
+.atlas-index__ref-system::before {
+  content: "·";
+  margin-right: var(--sp-1);
+  color: var(--ink-4);
+}
+
+@media (max-width: 720px) {
+  .atlas-index__term {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .atlas-index__letter {
+    transition: none;
+  }
+}

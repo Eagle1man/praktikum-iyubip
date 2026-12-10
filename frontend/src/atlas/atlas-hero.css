@@ -1,0 +1,277 @@
+﻿/*
+  AtlasHero — шапка атласа в стилистике «инженерного листа».
+  Декор (сетка, засечки, риски, линия пульса) выполнен только CSS/SVG.
+  Все цвета и размеры — через токены, чтобы тема оставалась единой.
+*/
+
+.atlas-hero {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line-1);
+  background-color: var(--surface-1);
+  /* Координатная сетка — главный визуальный мотив «чертёжного листа». */
+  background-image:
+    linear-gradient(var(--grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+    linear-gradient(180deg, var(--primary-soft), transparent 45%);
+  background-size: 24px 24px, 24px 24px, auto, auto;
+  background-position: -1px -1px, -1px -1px, 0 0;
+}
+
+/* Декоративная SVG-рамка поверх фона: не перехватывает события. */
+.atlas-hero__frame {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  color: var(--line-3);
+  z-index: 0;
+}
+
+.atlas-hero__tick {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.atlas-hero__riser {
+  stroke: var(--line-3);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.atlas-hero__inner {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+  grid-template-areas:
+    "main accent"
+    "metrics metrics";
+  gap: var(--sp-6);
+  padding: var(--sp-7) var(--sp-6) var(--sp-6);
+}
+
+.atlas-hero__main {
+  grid-area: main;
+  min-width: 0;
+}
+
+.atlas-hero__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+  margin: 0 0 var(--sp-4);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+/* Короткая риска перед надзаголовком — метка инженерного поля. */
+.atlas-hero__eyebrow-line {
+  display: inline-block;
+  width: 24px;
+  height: 1px;
+  flex: 0 0 auto;
+  background-color: var(--primary);
+}
+
+.atlas-hero__eyebrow-text {
+  min-width: 0;
+}
+
+.atlas-hero__title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: var(--fs-4xl);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  letter-spacing: var(--ls-tight);
+  color: var(--ink-1);
+  max-width: 16ch;
+}
+
+.atlas-hero__lead {
+  margin: var(--sp-4) 0 0;
+  max-width: 68ch;
+  font-family: var(--font-sans);
+  font-size: var(--fs-md);
+  line-height: var(--lh-normal);
+  color: var(--ink-2);
+}
+
+/* Правая колонка: линия пульса и координатные подписи. */
+.atlas-hero__accent {
+  grid-area: accent;
+  min-width: 0;
+  align-self: end;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding-top: var(--sp-5);
+}
+
+.atlas-hero__pulse {
+  display: block;
+  width: 100%;
+  height: 64px;
+  color: var(--primary);
+}
+
+.atlas-hero__pulse-base {
+  stroke: var(--line-2);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.atlas-hero__pulse-trace {
+  fill: none;
+  stroke: var(--primary);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.atlas-hero__pulse-dot {
+  fill: var(--primary);
+}
+
+.atlas-hero__coord {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xs);
+  line-height: 1.2;
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+
+/* Метрики — как показания на приборной панели / спецификации листа. */
+.atlas-hero__metrics {
+  grid-area: metrics;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line-1);
+  background-color: var(--bg-1);
+}
+
+.atlas-hero__metric {
+  min-width: 0;
+  padding: var(--sp-4) var(--sp-5);
+  border-right: 1px solid var(--line-1);
+}
+
+.atlas-hero__metric:last-child {
+  border-right: 0;
+}
+
+.atlas-hero__metric-label {
+  margin: 0 0 var(--sp-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.atlas-hero__metric-value {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-2xl);
+  font-weight: 600;
+  line-height: 1;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1100px) {
+  .atlas-hero__inner {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "main"
+      "accent"
+      "metrics";
+    gap: var(--sp-5);
+  }
+
+  .atlas-hero__accent {
+    max-width: 560px;
+    padding-top: 0;
+  }
+
+  .atlas-hero__title {
+    max-width: none;
+  }
+}
+
+@media (max-width: 720px) {
+  .atlas-hero__inner {
+    padding: var(--sp-6) var(--sp-4) var(--sp-4);
+  }
+
+  .atlas-hero__title {
+    font-size: var(--fs-3xl);
+  }
+
+  .atlas-hero__metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .atlas-hero__metric:nth-child(2) {
+    border-right: 0;
+  }
+
+  .atlas-hero__metric:nth-child(1),
+  .atlas-hero__metric:nth-child(2) {
+    border-bottom: 1px solid var(--line-1);
+  }
+}
+
+@media (max-width: 420px) {
+  .atlas-hero__inner {
+    padding: var(--sp-5) var(--sp-3) var(--sp-3);
+    gap: var(--sp-4);
+  }
+
+  .atlas-hero__title {
+    font-size: var(--fs-2xl);
+  }
+
+  .atlas-hero__metric {
+    padding: var(--sp-3) var(--sp-3);
+  }
+
+  .atlas-hero__metric-value {
+    font-size: var(--fs-xl);
+  }
+
+  .atlas-hero__coord {
+    font-size: var(--fs-2xs);
+  }
+}
+
+/* Движения нет, но правило оставлено явно: если в будущем появится анимация,
+   она будет отключаться системной настройкой. */
+@media (prefers-reduced-motion: reduce) {
+  .atlas-hero,
+  .atlas-hero * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

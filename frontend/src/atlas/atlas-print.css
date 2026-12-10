@@ -1,0 +1,132 @@
+/*
+ * atlas-print.css — печатные стили анатомического атласа.
+ * Пластины — учебный материал, их распечатывают на A4.
+ * Подключается координатором через @import в styles.css (этот файл не подключаем сами).
+ */
+
+@media print {
+  /* =========================================================
+   * 1) Скрытие интерактивных элементов управления
+   * На бумаге нет наведения/клика: панель масштаба, переключатель
+   * проекций и подсказка бесполезны. Список подписей скрываем,
+   * потому что подписи уже нанесены на саму пластину.
+   * ========================================================= */
+  .atlas-plate3d__toolbar,
+  .atlas-plate3d__views,
+  .atlas-plate3d__hint,
+  .atlas-plate3d__side {
+    display: none !important; /* print override: убрать интерактив, который не работает на бумаге */
+  }
+
+  /* =========================================================
+   * 2) Контейнеры атласа: убрать тёмные заливки темы
+   * Тёмный интерфейс при печати даёт чёрные плашки и расход тонера.
+   * Перечисляем контейнеры явно (селекторы только .atlas-*).
+   * Цвета — конкретные hex: токены темы полупрозрачные/тёмные и
+   * не предназначены для бумаги (это исключение из правила «только токены»).
+   * ========================================================= */
+  .atlas-plate3d,
+  .atlas-plate3d__layout,
+  .atlas-plate3d__stage,
+  .atlas-plate3d__canvas,
+  .atlas-plate3d__svg,
+  .atlas-plate3d__credit {
+    background: #fff !important; /* print override: убрать тёмные/прозрачные поверхности темы */
+    background-color: #fff !important; /* print override: перекрыть background-color из токенов */
+    color: #000 !important; /* print override: читаемость на белой бумаге */
+  }
+
+  /* =========================================================
+   * 3) Пластина: «бумажная» вклейка без экранных эффектов
+   * Белый фон и тонкая чёрная рамка дают границу изображения.
+   * Тени и трансформации (масштаб/панорамирование) на печати
+   * не нужны и могут обрезать или сместить рисунок.
+   * ========================================================= */
+  .atlas-plate3d__stage {
+    border: 1px solid #000 !important; /* print override: чёткая граница пластины на бумаге */
+    box-shadow: none !important; /* print override: убрать тень/свечение экрана */
+    overflow: visible !important; /* print override: не обрезать пластину при снятии трансформаций */
+    padding: 0 !important; /* print override: не тратить место на A4 на внутренние отступы */
+  }
+
+  .atlas-plate3d__canvas {
+    transform: none !important; /* print override: сбросить масштаб/панорамирование, иначе печатается смещённый фрагмент */
+    transition: none !important; /* print override: анимация в печати бессмысленна */
+    width: 100% !important;
+  }
+
+  .atlas-plate3d__svg svg {
+    max-height: 240mm !important; /* print override: ограничить высоту, чтобы пластина влезала на A4 */
+    max-width: 100% !important;
+    width: auto !important;
+    height: auto !important;
+  }
+
+  .atlas-plate3d__img {
+    max-height: 240mm !important; /* print override: ограничить высоту, чтобы пластина влезала на A4 */
+    max-width: 100% !important;
+    width: auto !important;
+    height: auto !important;
+  }
+
+  /* =========================================================
+   * 4) Не разрывать пластину между страницами
+   * Разорванная анатомическая схема теряет смысл. Ограничение
+   * высоты (240mm) оставляет место для заголовка и атрибуции на A4
+   * (297mm минус поля ~28mm = ~269mm доступной высоты).
+   * ========================================================= */
+  .atlas-plate3d,
+  .atlas-plate3d__layout,
+  .atlas-plate3d__stage,
+  .atlas-plate3d__canvas,
+  .atlas-plate3d__svg,
+  .atlas-plate3d__img {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* =========================================================
+   * 5) Заголовки секций — не отрывать от содержимого
+   * Заголовок внизу страницы без следующей за ним пластины
+   * дезориентирует читателя.
+   * ========================================================= */
+  .atlas-plate3d__side-title,
+  .atlas-plate3d h1,
+  .atlas-plate3d h2,
+  .atlas-plate3d h3,
+  .atlas-plate3d h4,
+  .atlas-plate3d h5,
+  .atlas-plate3d h6 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  /* =========================================================
+   * 6) Атрибуция: печатать URL источника и лицензии
+   * На бумаге ссылка не кликабельна, поэтому адрес нужен текстом.
+   * Ограничиваем только блоком атрибуции, чтобы не дублировать
+   * глобальное правило print.css и не печатать лишние URL.
+   * ========================================================= */
+  .atlas-plate3d__credit-links a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 9pt;
+    font-weight: 400;
+    color: #333; /* hex допустим в печати: серый оттенок для вторичного URL-текста */
+    word-break: break-all;
+  }
+
+  .atlas-plate3d__credit-main,
+  .atlas-plate3d__credit-links,
+  .atlas-plate3d__credit-note {
+    color: #222 !important; /* print override: приглушённый, но читаемый текст атрибуции */
+  }
+
+  .atlas-plate3d__credit-links a {
+    color: #000 !important; /* print override: ссылка на бумаге — чёрная с подчёркиванием */
+    text-decoration: underline;
+  }
+
+  .atlas-plate3d__credit {
+    border-top: 1px solid #666 !important; /* print override: нейтральный разделитель вместо токена линии темы */
+  }
+}

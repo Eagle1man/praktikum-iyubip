@@ -1,0 +1,306 @@
+/* Сравнение пластин: две колонки и фактическая таблица различий.
+   Тёмная оболочка + «бумажная» подложка для самих изображений — как в AtlasPlate. */
+
+.atlas-compare {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.atlas-compare__intro {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  max-width: 72ch;
+}
+
+.atlas-compare__kicker {
+  margin: 0;
+  font: 600 var(--fs-xs) / 1 var(--font-mono);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.atlas-compare__title {
+  margin: 0;
+  font-size: var(--fs-2xl);
+  line-height: var(--lh-tight);
+  letter-spacing: var(--ls-tight);
+  color: var(--ink-1);
+}
+
+.atlas-compare__lead {
+  margin: 0;
+  font-size: var(--fs-md);
+  line-height: var(--lh-normal);
+  color: var(--ink-2);
+}
+
+.atlas-compare__empty {
+  margin: 0;
+  padding: var(--sp-5);
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+  color: var(--ink-3);
+}
+
+/* Выбор пластин: fieldset даёт семантическую группу для двух связанных select. */
+.atlas-compare__picker {
+  margin: 0;
+  padding: var(--sp-4);
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+  min-width: 0;
+}
+
+.atlas-compare__legend {
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+
+.atlas-compare__picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+}
+
+.atlas-compare__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.atlas-compare__label {
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+}
+
+.atlas-compare__select {
+  width: 100%;
+  min-width: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
+  color: var(--ink-1);
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+  cursor: pointer;
+}
+
+.atlas-compare__select:hover {
+  border-color: var(--line-3);
+}
+
+.atlas-compare__select:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.atlas-compare__hint {
+  margin: var(--sp-3) 0 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--line-2);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+}
+
+/* Колонки сравнения. */
+.atlas-compare__columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--sp-4);
+  align-items: stretch;
+}
+
+.atlas-compare-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+}
+
+.atlas-compare-card__side {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--line-1);
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-4);
+}
+
+.atlas-compare-card__media {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  padding: var(--sp-4);
+  background: var(--paper);
+  border-bottom: 1px solid var(--paper-edge);
+}
+
+.atlas-compare-card__img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 320px;
+  object-fit: contain;
+}
+
+.atlas-compare-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+}
+
+.atlas-compare-card__title {
+  margin: 0;
+  font-size: var(--fs-lg);
+  line-height: var(--lh-snug);
+  color: var(--ink-1);
+}
+
+.atlas-compare-card__facts {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.atlas-compare-card__fact {
+  display: grid;
+  grid-template-columns: minmax(72px, 100px) minmax(0, 1fr);
+  gap: var(--sp-2);
+  align-items: baseline;
+}
+
+.atlas-compare-card__fact dt {
+  font-size: var(--fs-xs);
+  color: var(--ink-4);
+}
+
+.atlas-compare-card__fact dd {
+  margin: 0;
+  font-size: var(--fs-sm);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.atlas-compare-card__link {
+  align-self: flex-start;
+  margin-top: auto;
+  font-size: var(--fs-sm);
+  color: var(--primary);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.atlas-compare-card__link:hover {
+  color: var(--primary-strong);
+}
+
+.atlas-compare-card__link:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.atlas-compare__same-system {
+  margin: 0;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--line-1);
+  border-left: 3px solid var(--primary);
+  background: var(--primary-soft);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-normal);
+}
+
+/* Таблица различий: обычная таблица с caption для доступности. */
+.atlas-compare__table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+}
+
+.atlas-compare__table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 520px;
+  font-size: var(--fs-sm);
+}
+
+.atlas-compare__caption {
+  padding: var(--sp-3) var(--sp-4);
+  text-align: left;
+  font-size: var(--fs-2xs);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-3);
+  border-bottom: 1px solid var(--line-1);
+}
+
+.atlas-compare__table th,
+.atlas-compare__table td {
+  padding: var(--sp-3) var(--sp-4);
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line-1);
+}
+
+.atlas-compare__table thead th {
+  font: 600 var(--fs-xs) / 1.2 var(--font-mono);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  color: var(--ink-3);
+  background: var(--surface-2);
+}
+
+.atlas-compare__table tbody th {
+  font-weight: 500;
+  color: var(--ink-2);
+  width: 28%;
+}
+
+.atlas-compare__table tbody td {
+  color: var(--ink-2);
+}
+
+.atlas-compare__table tbody tr:last-child th,
+.atlas-compare__table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* На телефоне колонки и поля выбора складываются в одну колонку. */
+@media (max-width: 768px) {
+  .atlas-compare__picker-grid,
+  .atlas-compare__columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .atlas-compare-card__media {
+    min-height: 180px;
+  }
+}
+
+@media (max-width: 560px) {
+  .atlas-compare__table {
+    min-width: 420px;
+  }
+
+  .atlas-compare-card__fact {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-1);
+  }
+}
