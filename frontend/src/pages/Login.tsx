@@ -1,20 +1,35 @@
 ﻿import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { login } from "../auth/session";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { DEMO_MODE, login } from "../auth/session";
+import type { AuthUser } from "../auth/session";
 import { Button } from "../components/ui/Button";
 import { Callout } from "../components/ui/Callout";
 import { Field } from "../components/ui/Field";
 import "./Login.css";
 
-const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
+type LoginProps = {
+  onLoggedIn?: (user: AuthUser) => void;
+};
 
-export default function Login() {
+function safeReturnTo(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  if (!value.startsWith("/")) return null;
+  if (value.startsWith("//")) return null;
+  return value;
+}
+
+export default function Login({ onLoggedIn }: LoginProps) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const errorRef = useRef<HTMLDivElement | null>(null);
+
+  const returnTo =
+    safeReturnTo((location.state as { from?: unknown } | null)?.from) ??
+    "/cases";
 
   useEffect(() => {
     if (error) {
@@ -35,8 +50,9 @@ export default function Login() {
     setSubmitting(true);
     setError(null);
     try {
-      await login(trimmedEmail, password);
-      navigate("/", { replace: true });
+      const user = await login(trimmedEmail, password);
+      onLoggedIn?.(user);
+      navigate(returnTo, { replace: true });
     } catch (reason) {
       const message =
         reason instanceof Error && reason.message

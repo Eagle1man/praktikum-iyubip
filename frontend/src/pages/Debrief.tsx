@@ -148,9 +148,12 @@ export default function Debrief() {
           <Link to="/cases" className={buttonClass({ variant: "secondary" })}>
             К кейсам
           </Link>
-          <Button type="button" variant="ghost" onClick={() => window.print()}>
-            Печать
-          </Button>
+          <div className="debrief-actions__print">
+            <Button type="button" variant="secondary" onClick={() => window.print()}>
+              Сохранить PDF
+            </Button>
+            <p className="debrief-print-hint">Откроется диалог печати — выберите «Сохранить как PDF».</p>
+          </div>
         </div>
       </header>
 

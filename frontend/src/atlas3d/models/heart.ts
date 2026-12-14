@@ -1,4 +1,4 @@
-﻿import * as THREE from "three";
+import * as THREE from "three";
 import type { Anchor3D, Model3D, Vec3 } from "../types";
 
 /**
@@ -14,9 +14,8 @@ function buildHeart(): THREE.Group {
   const group = new THREE.Group();
   group.name = "heart-model";
 
-  // Материалы. Артериальные сосуды — тёплый красный, венозные — синий,
-  // миокард камер — приглушённый красно-коричневый. Без текстур и сильных бликов,
-  // чтобы схема читалась как учебная, а не как фотореалистичная визуализация.
+  // Материалы. Поверхности камер — тёмно-красные, левая половина — чуть темнее,
+  // сосуды — контрастные. Матовые, чтобы учебная схема читалась без бликов.
   const myocardiumMaterial = new THREE.MeshStandardMaterial({
     color: 0x8f3a3a,
     roughness: 0.75,
@@ -57,66 +56,108 @@ function buildHeart(): THREE.Group {
     return mesh;
   };
 
-  // Камеры. Ориентация: передний вид (смотрим с +Z), верх — +Y.
-  // Анатомически правые отделы сердца расположены слева от наблюдателя,
-  // но в учебной схеме важнее однозначная привязка подписей к объёмам,
-  // поэтому размещаем отделы симметрично и подписываем явно.
+  // Общий «корпус» сердца: связывает камеры в единый силуэт, чтобы они не читались
+  // отдельными шарами. Две перекрывающиеся половины (правая/левая) с небольшим
+  // смещением дают цельную массу и сохраняют цветовой смысл отделов.
+  const bodyRight = addMesh(
+    new THREE.SphereGeometry(1, 24, 18),
+    myocardiumMaterial,
+    "rv",
+    "heart-body-right",
+  );
+  bodyRight.scale.set(1.55, 1.85, 1.35);
+  bodyRight.position.set(-0.45, -0.15, 0.2);
+
+  const bodyLeft = addMesh(
+    new THREE.SphereGeometry(1, 24, 18),
+    leftMyocardiumMaterial,
+    "lv",
+    "heart-body-left",
+  );
+  bodyLeft.scale.set(1.55, 1.95, 1.35);
+  bodyLeft.position.set(0.5, -0.25, 0.05);
+
+  // Перешеек предсердие-желудочек: мягко соединяет верхнюю и нижнюю части.
+  const avJunction = addMesh(
+    new THREE.SphereGeometry(1, 22, 16),
+    myocardiumMaterial,
+    "ra",
+    "atrioventricular-junction",
+  );
+  avJunction.scale.set(1.75, 0.7, 1.15);
+  avJunction.position.set(0.0, 0.45, 0.15);
+
+  // Предсердия. Ориентация: передняя стенка (смотрит на +Z), верх — +Y.
+  // Камеры сближены и частично утоплены в корпус, чтобы силуэт был цельным.
   const rightAtrium = addMesh(
-    new THREE.SphereGeometry(1, 28, 20),
+    new THREE.SphereGeometry(1, 24, 18),
     myocardiumMaterial,
     "ra",
     "right-atrium",
   );
-  rightAtrium.scale.set(0.95, 0.85, 0.9);
-  rightAtrium.position.set(-1.35, 1.55, 0.1);
+  rightAtrium.scale.set(1.0, 0.82, 0.95);
+  rightAtrium.position.set(-1.05, 1.35, 0.15);
 
   const leftAtrium = addMesh(
-    new THREE.SphereGeometry(1, 28, 20),
+    new THREE.SphereGeometry(1, 24, 18),
     leftMyocardiumMaterial,
     "la",
     "left-atrium",
   );
-  leftAtrium.scale.set(0.95, 0.8, 0.95);
-  leftAtrium.position.set(1.35, 1.45, -0.15);
+  leftAtrium.scale.set(1.0, 0.8, 1.0);
+  leftAtrium.position.set(1.05, 1.25, -0.1);
 
+  // Желудочки. Сближены к средней линии; форма вытянута вниз для конуса к верхушке.
   const rightVentricle = addMesh(
-    new THREE.SphereGeometry(1, 28, 24),
+    new THREE.SphereGeometry(1, 24, 20),
     myocardiumMaterial,
     "rv",
     "right-ventricle",
   );
-  rightVentricle.scale.set(1.2, 1.75, 1.05);
-  rightVentricle.position.set(-0.95, -1.15, 0.45);
+  rightVentricle.scale.set(1.1, 1.75, 1.05);
+  rightVentricle.position.set(-0.7, -1.0, 0.38);
 
   const leftVentricle = addMesh(
-    new THREE.SphereGeometry(1, 28, 24),
+    new THREE.SphereGeometry(1, 24, 20),
     leftMyocardiumMaterial,
     "lv",
     "left-ventricle",
   );
-  // Левый желудочек крупнее и образует верхушку — это ключевая визуальная подсказка.
-  leftVentricle.scale.set(1.25, 2.0, 1.1);
-  leftVentricle.position.set(0.95, -1.35, 0.1);
+  // Левый желудочек крупнее и образует выраженную верхушку.
+  leftVentricle.scale.set(1.15, 1.95, 1.1);
+  leftVentricle.position.set(0.72, -1.2, 0.08);
 
-  // Верхушка сердца (небольшой конус) даёт узнаваемый силуэт без сложной скульптуры.
+  // Верхушка сердца (сужение к низу) — широкий конус, слитый с желудочками.
   const apex = addMesh(
-    new THREE.ConeGeometry(0.95, 1.5, 24),
+    new THREE.ConeGeometry(1.15, 1.9, 24),
     leftMyocardiumMaterial,
     "lv",
     "left-ventricle-apex",
   );
-  apex.position.set(0.55, -3.2, 0.15);
+  apex.position.set(0.35, -3.05, 0.12);
   apex.rotation.z = Math.PI;
-  apex.rotation.x = 0.08;
+  apex.rotation.x = 0.1;
+  apex.rotation.y = -0.05;
+
+  // Небольшой переход от правого желудочка к верхушке для цельного контура.
+  const rightApexBlend = addMesh(
+    new THREE.ConeGeometry(0.85, 1.3, 20),
+    myocardiumMaterial,
+    "rv",
+    "right-ventricle-apex-blend",
+  );
+  rightApexBlend.position.set(-0.25, -2.75, 0.28);
+  rightApexBlend.rotation.z = Math.PI;
+  rightApexBlend.rotation.x = 0.08;
 
   // Межжелудочковая перегородка — тонкая пластина между желудочками.
   const septum = addMesh(
-    new THREE.BoxGeometry(0.16, 3.4, 1.8),
+    new THREE.BoxGeometry(0.16, 3.5, 1.9),
     septumMaterial,
     "septum",
     "interventricular-septum",
   );
-  septum.position.set(0.0, -1.2, 0.2);
+  septum.position.set(0.0, -1.15, 0.2);
 
   // Вспомогательная функция для сосудов-трубок по кривой.
   const addTube = (
@@ -132,35 +173,35 @@ function buildHeart(): THREE.Group {
       "catmullrom",
       0.5,
     );
-    const geometry = new THREE.TubeGeometry(curve, 48, radius, 16, false);
+    const geometry = new THREE.TubeGeometry(curve, 40, radius, 14, false);
     return addMesh(geometry, material, anchorId, name);
   };
 
-  // Аорта: выходит вверх из области левого желудочка, образует дугу и уходит вниз.
+  // Аорта: выходит вверх из левого желудочка, образует дугу и уходит вниз.
   addTube(
     [
-      [0.55, 0.6, 0.25],
-      [0.55, 2.1, 0.35],
-      [0.2, 3.2, 0.2],
-      [-0.7, 3.6, -0.1],
-      [-1.4, 3.0, -0.4],
-      [-1.6, 1.8, -0.7],
+      [0.45, 0.55, 0.2],
+      [0.5, 2.0, 0.25],
+      [0.15, 3.1, 0.1],
+      [-0.75, 3.55, -0.15],
+      [-1.45, 2.95, -0.45],
+      [-1.7, 1.8, -0.7],
     ],
-    0.34,
+    0.36,
     arteryMaterial,
     "aorta",
     "aorta",
   );
 
-  // Лёгочный ствол: выходит из правого желудочка вверх и слегка назад.
+  // Лёгочный ствол: выходит из правого желудочка вперёд и влево вверх.
   addTube(
     [
-      [-0.45, 0.7, 0.75],
-      [-0.45, 2.0, 0.85],
-      [-0.2, 2.9, 0.55],
-      [0.2, 3.3, 0.1],
+      [-0.35, 0.65, 0.7],
+      [-0.35, 1.9, 0.85],
+      [-0.1, 2.85, 0.55],
+      [0.3, 3.3, 0.15],
     ],
-    0.3,
+    0.32,
     arteryMaterial,
     "pulmonary",
     "pulmonary-trunk",
@@ -169,11 +210,11 @@ function buildHeart(): THREE.Group {
   // Верхняя полая вена: входит в правое предсердие сверху.
   addTube(
     [
-      [-1.55, 3.9, -0.1],
-      [-1.5, 3.0, -0.05],
-      [-1.45, 2.2, 0.0],
+      [-1.35, 3.95, -0.05],
+      [-1.3, 3.0, 0.0],
+      [-1.2, 2.15, 0.05],
     ],
-    0.28,
+    0.3,
     veinMaterial,
     "vena_cava",
     "superior-vena-cava",
@@ -182,12 +223,12 @@ function buildHeart(): THREE.Group {
   // Нижняя полая вена: входит в правое предсердие снизу.
   addTube(
     [
-      [-1.45, -3.6, 0.0],
-      [-1.45, -2.2, 0.05],
-      [-1.45, -0.2, 0.05],
-      [-1.4, 0.8, 0.05],
+      [-1.2, -3.55, 0.05],
+      [-1.2, -2.2, 0.1],
+      [-1.15, -0.2, 0.1],
+      [-1.1, 0.75, 0.1],
     ],
-    0.3,
+    0.32,
     veinMaterial,
     "vena_cava",
     "inferior-vena-cava",
@@ -196,9 +237,9 @@ function buildHeart(): THREE.Group {
   // Лёгочные вены: по две с каждой стороны, входят в левое предсердие.
   addTube(
     [
-      [2.9, 2.4, -0.9],
-      [2.2, 2.0, -0.6],
-      [1.8, 1.7, -0.35],
+      [2.85, 2.35, -0.85],
+      [2.15, 1.95, -0.55],
+      [1.6, 1.6, -0.3],
     ],
     0.16,
     veinMaterial,
@@ -207,9 +248,9 @@ function buildHeart(): THREE.Group {
   );
   addTube(
     [
-      [2.9, 1.2, -1.0],
-      [2.2, 1.1, -0.65],
-      [1.8, 1.2, -0.35],
+      [2.85, 1.15, -0.95],
+      [2.15, 1.05, -0.6],
+      [1.6, 1.1, -0.3],
     ],
     0.16,
     veinMaterial,
@@ -218,9 +259,9 @@ function buildHeart(): THREE.Group {
   );
   addTube(
     [
-      [2.6, 2.3, 0.8],
-      [2.0, 2.0, 0.45],
-      [1.7, 1.7, 0.15],
+      [2.55, 2.25, 0.8],
+      [1.95, 1.95, 0.45],
+      [1.55, 1.6, 0.15],
     ],
     0.14,
     veinMaterial,
@@ -229,9 +270,9 @@ function buildHeart(): THREE.Group {
   );
   addTube(
     [
-      [2.6, 1.1, 0.85],
-      [2.0, 1.1, 0.5],
-      [1.7, 1.2, 0.15],
+      [2.55, 1.05, 0.85],
+      [1.95, 1.05, 0.5],
+      [1.55, 1.15, 0.15],
     ],
     0.14,
     veinMaterial,
@@ -239,15 +280,15 @@ function buildHeart(): THREE.Group {
     "right-pulmonary-vein-2",
   );
 
-  // Небольшие "уши" предсердий как подсказка формы, без претензии на детализацию.
+  // Небольшие «ушки» предсердий для узнаваемости формы.
   const rightAuricle = addMesh(
     new THREE.SphereGeometry(0.35, 16, 14),
     myocardiumMaterial,
     "ra",
     "right-auricle",
   );
-  rightAuricle.scale.set(1.1, 0.7, 1.0);
-  rightAuricle.position.set(-0.55, 1.9, 0.75);
+  rightAuricle.scale.set(1.2, 0.7, 1.0);
+  rightAuricle.position.set(-0.35, 1.75, 0.75);
 
   const leftAuricle = addMesh(
     new THREE.SphereGeometry(0.32, 16, 14),
@@ -255,8 +296,8 @@ function buildHeart(): THREE.Group {
     "la",
     "left-auricle",
   );
-  leftAuricle.scale.set(1.2, 0.7, 0.9);
-  leftAuricle.position.set(0.45, 1.8, 0.55);
+  leftAuricle.scale.set(1.25, 0.7, 0.9);
+  leftAuricle.position.set(0.35, 1.7, 0.55);
 
   return group;
 }

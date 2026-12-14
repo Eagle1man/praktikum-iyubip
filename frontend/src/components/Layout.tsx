@@ -2,6 +2,7 @@
 import type { ReactElement } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { DEMO_MODE } from "../api/client";
+import type { AuthUser } from "../auth/session";
 import { APP_NAME, DISCLAIMER } from "../constants";
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
 import { PageTransition, ScrollProgress } from "../motion";
@@ -151,7 +152,13 @@ const NAV_ITEMS: NavItem[] = [
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export default function Layout(): ReactElement {
+type LayoutProps = {
+  user: AuthUser | null;
+  authReady: boolean;
+  onLogout: () => Promise<void>;
+};
+
+export default function Layout({ user, authReady, onLogout }: LayoutProps): ReactElement {
   const online = useOnlineStatus();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
@@ -326,7 +333,7 @@ export default function Layout(): ReactElement {
         <div className="shell-topbar" aria-label="Контекст страницы">
           <p className="shell-topbar__context">CAMPUS / Локальный режим</p>
           <div className="shell-topbar__right">
-            <UserMenu />
+            <UserMenu user={user} authReady={authReady} onLogout={onLogout} />
             <ScrollProgress />
           </div>
         </div>

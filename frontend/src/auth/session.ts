@@ -6,7 +6,7 @@
   is_active: boolean;
 }
 
-const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
+export const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
 const CSRF_COOKIE = "praktikum_csrf";
 const CSRF_HEADER = "X-CSRF-Token";
 

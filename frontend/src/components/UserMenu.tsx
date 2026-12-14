@@ -1,7 +1,6 @@
-﻿import { useEffect, useState } from "react";
+﻿import { useState } from "react";
 import type { ReactElement } from "react";
 import { useNavigate } from "react-router-dom";
-import { fetchMe, logout } from "../auth/session";
 import type { AuthUser } from "../auth/session";
 import "./user-menu.css";
 
@@ -42,39 +41,21 @@ function LogoutIcon(): ReactElement {
   );
 }
 
+type UserMenuProps = {
+  user: AuthUser | null;
+  authReady: boolean;
+  onLogout: () => Promise<void>;
+};
+
 /**
  * Компактное меню пользователя для шапки.
- * Показывает, кто вошёл в систему, и даёт выйти. В демо-режиме (fetchMe возвращает null)
- * не рендерится, чтобы не показывать ложное состояние авторизации.
+ * Показывает, кто вошёл в систему, и даёт выйти. В демо-режиме user отсутствует,
+ * поэтому меню не рендерится и не показывает ложное состояние авторизации.
  */
-export function UserMenu(): JSX.Element | null {
+export function UserMenu({ user, authReady, onLogout }: UserMenuProps): JSX.Element | null {
   const navigate = useNavigate();
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [loading, setLoading] = useState<boolean>(true);
   const [logoutError, setLogoutError] = useState<string | null>(null);
   const [loggingOut, setLoggingOut] = useState<boolean>(false);
-
-  useEffect(() => {
-    let active = true;
-
-    const load = async (): Promise<void> => {
-      try {
-        const me = await fetchMe();
-        if (!active) return;
-        setUser(me);
-      } finally {
-        if (active) {
-          setLoading(false);
-        }
-      }
-    };
-
-    void load();
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const handleLogout = async (): Promise<void> => {
     if (loggingOut) return;
@@ -82,7 +63,7 @@ export function UserMenu(): JSX.Element | null {
     setLoggingOut(true);
 
     try {
-      await logout();
+      await onLogout();
       navigate("/login", { replace: true });
     } catch {
       // Ошибку выхода показываем явно: молчаливый сбой оставляет пользователя в неопределённом состоянии.
@@ -91,7 +72,7 @@ export function UserMenu(): JSX.Element | null {
     }
   };
 
-  if (loading) {
+  if (!authReady) {
     // Резервируем место под кнопку, чтобы шапка не прыгала при загрузке.
     return <div className="user-menu user-menu--placeholder" aria-hidden="true" />;
   }

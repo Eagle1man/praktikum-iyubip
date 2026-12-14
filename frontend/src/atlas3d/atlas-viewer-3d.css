@@ -283,6 +283,16 @@
   text-align: right;
 }
 
+.atlas-viewer3d__canvas-hint {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-top: 1px solid var(--paper-edge);
+  background: color-mix(in srgb, var(--surface-1) 92%, transparent);
+  font-size: var(--fs-xs);
+  line-height: var(--lh-normal);
+  color: var(--ink-3);
+}
+
 .atlas-viewer3d__side {
   display: flex;
   flex-direction: column;

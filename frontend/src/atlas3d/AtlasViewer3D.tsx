@@ -446,8 +446,8 @@ export function AtlasViewer3D({ model, onUnavailable }: AtlasViewer3DProps): JSX
                         .join(" ")}
                       style={{ left: `${item.x}px`, top: `${item.y}px` }}
                       onClick={() => handleLabelClick(item.id)}
-                      tabIndex={-1}
-                      aria-hidden="true"
+                      aria-pressed={isActive}
+                      aria-label={model.anchors.find((a) => a.id === item.id)?.label ?? item.id}
                     >
                       <span className="atlas-viewer3d__label-dot" aria-hidden="true" />
                       <span className="atlas-viewer3d__label-text">
@@ -459,6 +459,9 @@ export function AtlasViewer3D({ model, onUnavailable }: AtlasViewer3DProps): JSX
               })}
             </div>
           </div>
+          <p className="atlas-viewer3d__canvas-hint">
+            Перетаскивайте для поворота. Колёсико — масштаб. Кнопки — сброс/автовращение/разрез.
+          </p>
         </div>
 
         <aside className="atlas-viewer3d__side" aria-label="Подписи к модели">
