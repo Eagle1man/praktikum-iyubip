@@ -32,6 +32,11 @@ class Settings(BaseSettings):
     auth_cookie_secure: bool = False
     auth_session_ttl_hours: int = 12
 
+    # Rate limit для POST /api/auth/login (защита от brute-force).
+    # Значения "в минуту" — мягкие дефолты, чтобы не ломать обычный сценарий.
+    auth_login_rate_limit_per_minute: int = 10
+    auth_login_rate_limit_per_email_per_minute: int = 5
+
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:

@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.core.deps import CSRF_COOKIE, SID_COOKIE, get_current_user, verify_csrf
+from app.core.rate_limit import LoginRateLimiter, get_login_rate_limiter
 from app.core.security import new_csrf_token, new_token, token_hash, verify_password
 from app.db.models import UserRow
 from app.db.session import get_db
@@ -46,10 +47,10 @@ def _user_public(user: UserRow) -> UserPublic:
 
 
 def _set_auth_cookies(response: Response, *, session_token: str, csrf_token: str) -> None:
-    """????????????? cookie ?????? ? CSRF ? ??????? ??????????? ????????????.
+    """Устанавливает cookie сессии и CSRF с едиными параметрами безопасности.
 
-    Session-cookie HttpOnly, ????? JS ?? ??? ????????? ?????. CSRF-cookie
-    ????????? ???????? JS, ?????? ??? ???????? ?????? ????????? ??? ? ?????????.
+    Session-cookie HttpOnly, чтобы JS не мог прочитать токен. CSRF-cookie
+    доступен клиентскому JS, чтобы тот передал значение в заголовке.
     """
     settings = get_settings()
     max_age = settings.auth_session_ttl_hours * 3600
@@ -86,6 +87,7 @@ async def login(
     request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
+    rate_limiter: LoginRateLimiter = Depends(get_login_rate_limiter),
 ) -> UserPublic:
     """Проверяет учётные данные, создаёт серверную сессию и ставит cookie.
 
@@ -97,6 +99,9 @@ async def login(
     audit = AuditRepository(db)
     client_ip = request.client.host if request.client else None
     user_agent = request.headers.get("user-agent")
+
+    # Brute-force guard: проверяем до обращения к БД и до проверки пароля.
+    await rate_limiter.check(ip=client_ip, email=payload.email)
 
     user = await users.get_by_email(payload.email)
 

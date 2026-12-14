@@ -48,6 +48,7 @@ class SessionRepository:
         status: str,
         started_at: datetime,
         updated_at: datetime,
+        state_schema_version: int,
     ) -> None:
         """Создать строку сессии с явно заданными идентификатором и временем.
 
@@ -60,6 +61,7 @@ class SessionRepository:
                 user_id=user_id,
                 case_id=case_id,
                 status=status,
+                state_schema_version=state_schema_version,
                 started_at=started_at,
                 updated_at=updated_at,
             )

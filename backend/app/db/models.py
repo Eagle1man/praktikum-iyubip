@@ -60,6 +60,9 @@ class AuthSessionRow(Base):
     __table_args__ = (Index("ix_auth_sessions_token_hash", "token_hash"),)
 
 
+CURRENT_STATE_SCHEMA_VERSION = 1
+
+
 class SessionRow(Base):
     """Сессия прохождения кейса студентом."""
 
@@ -73,7 +76,9 @@ class SessionRow(Base):
     )
     case_id: Mapped[str] = mapped_column(String(100), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False)
-    state_schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    state_schema_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=CURRENT_STATE_SCHEMA_VERSION
+    )
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)

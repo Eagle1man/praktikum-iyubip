@@ -4,6 +4,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.db.models import CURRENT_STATE_SCHEMA_VERSION
 from app.models.schemas import (
     ActionRequest,
     CaseDetail,
@@ -16,6 +17,15 @@ from app.repositories.sessions import (
     SessionRepository,
 )
 from app.services.case_store import get_case
+
+
+class UnsupportedSessionSchemaVersionError(ValueError, KeyError):
+    """Сессия создана с неподдерживаемой версией state_schema."""
+
+    def __str__(self) -> str:
+        # KeyError.__str__ возвращает repr(args[0]) с кавычками; нам нужно
+        # чистое русское сообщение для API/логов/тестов.
+        return str(self.args[0]) if self.args else ""
 
 
 def _utcnow() -> datetime:
@@ -38,6 +48,14 @@ class CaseEngine:
         data = await self._repo.load(session_id)
         if data is None:
             raise KeyError(f"Сессия {session_id!r} не найдена")
+        version = data.row.state_schema_version
+        if version is None:
+            # Совместимость со старыми/неполными записями: считаем версией 1.
+            version = CURRENT_STATE_SCHEMA_VERSION
+        if version > CURRENT_STATE_SCHEMA_VERSION:
+            raise UnsupportedSessionSchemaVersionError(
+                "версия состояния сессии не поддерживается"
+            )
         case = get_case(data.row.case_id)
         if case is None:
             # Кейс удалён или переименован в контенте: сессия без кейса не имеет смысла.
@@ -99,6 +117,7 @@ class CaseEngine:
             status="briefing",
             started_at=now,
             updated_at=now,
+            state_schema_version=CURRENT_STATE_SCHEMA_VERSION,
         )
         await self._repo.add_message(
             session_id, "system", self._build_briefing(case), now
