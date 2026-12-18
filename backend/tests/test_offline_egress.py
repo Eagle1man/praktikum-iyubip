@@ -158,13 +158,20 @@ def _is_allowlisted_frontend_url(path: Path, line: str, url: str) -> tuple[bool,
     if rel == "frontend/src/api/demo.ts" and "source_url" in lower:
         return True, "source_url в demo-фикстуре (метаданные, не исполняемый вызов)"
 
-    # GitHub-ссылка в Layout.tsx — обычный якорь для клика пользователя.
-    # Это не автоматический egress приложения и не загрузка скрипта/стиля/шрифта.
+    # GitHub-ссылки проекта в рабочей оболочке и публичных страницах — обычные
+    # якоря для клика пользователя (репозиторий/issues), а не auto-egress:
+    # приложение не загружает по ним скрипты/стили/шрифты и не делает fetch.
     if (
-        rel == "frontend/src/components/Layout.tsx"
+        rel
+        in {
+            "frontend/src/components/Layout.tsx",
+            "frontend/src/pages/ForHospitals.tsx",
+            "frontend/src/marketing/MarketingFooter.tsx",
+            "frontend/src/marketing/LandingContacts.tsx",
+        }
         and "github.com/eagle1man/praktikum-iyubip" in url_lower
     ):
-        return True, "GitHub-ссылка в Layout.tsx (якорь по клику пользователя, не auto-egress)"
+        return True, "GitHub-ссылка проекта (якорь по клику пользователя, не auto-egress)"
 
     # og:url в index.html — метаданные для соцсетей/кроулеров, не runtime fetch.
     if rel == "frontend/index.html" and "og:url" in lower:

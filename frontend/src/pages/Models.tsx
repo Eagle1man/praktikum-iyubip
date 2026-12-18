@@ -6,12 +6,16 @@ import {
   Callout,
   Card,
   EmptyState,
+  Modal,
   Skeleton,
 } from "../components/ui";
 import "./Models.css";
 
 type ModalityKey = "all" | "text" | "vision" | "embedding" | "asr" | "tts";
 type DeploymentKey = "all" | "server" | "edge" | "cpu" | "device";
+type StatusKey = "all" | "integrated_mock" | "candidate" | "planned";
+type SortKey = "registry" | "name" | "status";
+type CopyState = "idle" | "copied" | "error";
 
 const MODALITY_FILTERS: { key: ModalityKey; label: string }[] = [
   { key: "all", label: "Все" },
@@ -29,6 +33,25 @@ const DEPLOYMENT_FILTERS: { key: DeploymentKey; label: string }[] = [
   { key: "cpu", label: "cpu" },
   { key: "device", label: "device" },
 ];
+
+const STATUS_FILTERS: { key: StatusKey; label: string }[] = [
+  { key: "all", label: "Все" },
+  { key: "integrated_mock", label: "integrated_mock" },
+  { key: "candidate", label: "candidate" },
+  { key: "planned", label: "planned" },
+];
+
+const SORT_OPTIONS: { key: SortKey; label: string }[] = [
+  { key: "registry", label: "По реестру" },
+  { key: "name", label: "По имени" },
+  { key: "status", label: "По статусу" },
+];
+
+const STATUS_ORDER: Record<string, number> = {
+  integrated_mock: 0,
+  candidate: 1,
+  planned: 2,
+};
 
 const DEPLOYMENT_LABEL: Record<string, string> = {
   server: "Сервер",
@@ -48,6 +71,20 @@ function statusLabel(status: string): string {
   if (status === "candidate") return "candidate";
   if (status === "planned") return "planned";
   return status;
+}
+
+function matchesSearch(model: ModelInfo, query: string): boolean {
+  if (!query) return true;
+  const haystack = [
+    model.name,
+    model.vendor,
+    model.id,
+    model.role,
+    model.description_ru,
+  ]
+    .join(" ")
+    .toLowerCase();
+  return haystack.includes(query);
 }
 
 function deploymentIcon(deployment: string): ReactNode {
@@ -134,6 +171,25 @@ function WarningIcon() {
   );
 }
 
+function SearchIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="11" cy="11" r="7" />
+      <line x1="20" y1="20" x2="16.65" y2="16.65" />
+    </svg>
+  );
+}
+
 export default function Models() {
   const [models, setModels] = useState<ModelInfo[]>([]);
   const [loading, setLoading] = useState(true);
@@ -141,6 +197,11 @@ export default function Models() {
   const [retryKey, setRetryKey] = useState(0);
   const [modalityFilter, setModalityFilter] = useState<ModalityKey>("all");
   const [deploymentFilter, setDeploymentFilter] = useState<DeploymentKey>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusKey>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<SortKey>("registry");
+  const [selectedModel, setSelectedModel] = useState<ModelInfo | null>(null);
+  const [copyState, setCopyState] = useState<CopyState>("idle");
 
   useEffect(() => {
     let cancelled = false;
@@ -168,6 +229,12 @@ export default function Models() {
     };
   }, [retryKey]);
 
+  useEffect(() => {
+    setCopyState("idle");
+  }, [selectedModel]);
+
+  const normalizedQuery = useMemo(() => searchQuery.trim().toLowerCase(), [searchQuery]);
+
   const stats = useMemo(() => {
     const total = models.length;
     const local = models.filter((m) => m.local).length;
@@ -176,28 +243,63 @@ export default function Models() {
   }, [models]);
 
   const modalityCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: models.length };
+    const counts: Record<string, number> = { all: 0 };
     for (const m of models) {
+      if (deploymentFilter !== "all" && m.deployment !== deploymentFilter) continue;
+      if (statusFilter !== "all" && m.status !== statusFilter) continue;
+      if (!matchesSearch(m, normalizedQuery)) continue;
+      counts.all += 1;
       counts[m.modality] = (counts[m.modality] ?? 0) + 1;
     }
     return counts;
-  }, [models]);
+  }, [models, deploymentFilter, statusFilter, normalizedQuery]);
 
   const deploymentCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: models.length };
+    const counts: Record<string, number> = { all: 0 };
     for (const m of models) {
+      if (modalityFilter !== "all" && m.modality !== modalityFilter) continue;
+      if (statusFilter !== "all" && m.status !== statusFilter) continue;
+      if (!matchesSearch(m, normalizedQuery)) continue;
+      counts.all += 1;
       counts[m.deployment] = (counts[m.deployment] ?? 0) + 1;
     }
     return counts;
-  }, [models]);
+  }, [models, modalityFilter, statusFilter, normalizedQuery]);
+
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: 0 };
+    for (const m of models) {
+      if (modalityFilter !== "all" && m.modality !== modalityFilter) continue;
+      if (deploymentFilter !== "all" && m.deployment !== deploymentFilter) continue;
+      if (!matchesSearch(m, normalizedQuery)) continue;
+      counts.all += 1;
+      counts[m.status] = (counts[m.status] ?? 0) + 1;
+    }
+    return counts;
+  }, [models, modalityFilter, deploymentFilter, normalizedQuery]);
 
   const filtered = useMemo(() => {
-    return models.filter((m) => {
+    const base = models.filter((m) => {
       if (modalityFilter !== "all" && m.modality !== modalityFilter) return false;
       if (deploymentFilter !== "all" && m.deployment !== deploymentFilter) return false;
+      if (statusFilter !== "all" && m.status !== statusFilter) return false;
+      if (!matchesSearch(m, normalizedQuery)) return false;
       return true;
     });
-  }, [models, modalityFilter, deploymentFilter]);
+
+    if (sortBy === "name") {
+      return [...base].sort((a, b) => a.name.localeCompare(b.name, "ru"));
+    }
+    if (sortBy === "status") {
+      return [...base].sort((a, b) => {
+        const da = STATUS_ORDER[a.status] ?? 9;
+        const db = STATUS_ORDER[b.status] ?? 9;
+        if (da !== db) return da - db;
+        return a.name.localeCompare(b.name, "ru");
+      });
+    }
+    return base;
+  }, [models, modalityFilter, deploymentFilter, statusFilter, normalizedQuery, sortBy]);
 
   const deploymentGroups = useMemo(() => {
     const order: DeploymentKey[] = ["server", "edge", "cpu", "device"];
@@ -209,6 +311,34 @@ export default function Models() {
       }))
       .filter((g) => g.items.length > 0);
   }, [filtered]);
+
+  const hasActiveFilters =
+    searchQuery.trim() !== "" ||
+    modalityFilter !== "all" ||
+    deploymentFilter !== "all" ||
+    statusFilter !== "all" ||
+    sortBy !== "registry";
+
+  function resetFilters() {
+    setSearchQuery("");
+    setModalityFilter("all");
+    setDeploymentFilter("all");
+    setStatusFilter("all");
+    setSortBy("registry");
+  }
+
+  async function handleCopyId(id: string) {
+    try {
+      if (!navigator.clipboard?.writeText) {
+        setCopyState("error");
+        return;
+      }
+      await navigator.clipboard.writeText(id);
+      setCopyState("copied");
+    } catch {
+      setCopyState("error");
+    }
+  }
 
   return (
     <div className="models-page">
@@ -261,6 +391,38 @@ export default function Models() {
       </Callout>
 
       <section className="models-filters" aria-label="Фильтры реестра">
+        <div className="models-filters__group models-filters__group--search">
+          <label className="models-filters__label" htmlFor="models-search">
+            <span className="kicker">Поиск</span>
+          </label>
+          <div className="models-search">
+            <span className="models-search__icon">
+              <SearchIcon />
+            </span>
+            <input
+              id="models-search"
+              type="search"
+              className="models-search__input"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Название, вендор, ID, роль..."
+              aria-label="Поиск по реестру моделей"
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {searchQuery !== "" && (
+              <button
+                type="button"
+                className="models-search__clear"
+                onClick={() => setSearchQuery("")}
+                aria-label="Очистить поиск"
+              >
+                <span aria-hidden="true">×</span>
+              </button>
+            )}
+          </div>
+        </div>
+
         <div className="models-filters__group">
           <p className="models-filters__label">
             <span className="kicker">Модальность</span>
@@ -310,7 +472,75 @@ export default function Models() {
             })}
           </div>
         </div>
+
+        <div className="models-filters__group">
+          <p className="models-filters__label">
+            <span className="kicker">Статус</span>
+          </p>
+          <div className="models-chips" role="group" aria-label="Фильтр по статусу">
+            {STATUS_FILTERS.map((f) => {
+              const count = statusCounts[f.key] ?? 0;
+              const active = statusFilter === f.key;
+              return (
+                <button
+                  key={f.key}
+                  type="button"
+                  className={`models-chip${active ? " models-chip--active" : ""}`}
+                  aria-pressed={active}
+                  onClick={() => setStatusFilter(f.key)}
+                >
+                  <span className="models-chip__label">{f.label}</span>
+                  <span className="models-chip__count mono">{count}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="models-filters__group">
+          <label className="models-filters__label" htmlFor="models-sort">
+            <span className="kicker">Сортировка</span>
+          </label>
+          <div className="models-sort">
+            <select
+              id="models-sort"
+              className="models-sort__select"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortKey)}
+              aria-label="Сортировка моделей"
+            >
+              {SORT_OPTIONS.map((option) => (
+                <option key={option.key} value={option.key}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <span className="models-sort__arrow" aria-hidden="true">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="6 9 12 15 18 9" />
+              </svg>
+            </span>
+          </div>
+        </div>
       </section>
+
+      {!loading && !error && models.length > 0 && (
+        <div className="models-results-bar" aria-live="polite">
+          <p className="models-results-bar__count">
+            Показано <span className="mono">{filtered.length}</span> из{" "}
+            <span className="mono">{models.length}</span>
+          </p>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className="models-results-bar__reset"
+              onClick={resetFilters}
+            >
+              Сбросить фильтры
+            </button>
+          )}
+        </div>
+      )}
 
       {loading && (
         <div className="models-loading" role="status" aria-live="polite" aria-label="Загрузка реестра">
@@ -355,15 +585,12 @@ export default function Models() {
       {!loading && !error && models.length > 0 && filtered.length === 0 && (
         <EmptyState
           title="Ничего не найдено"
-          text="По выбранным фильтрам моделей нет. Сбросьте фильтр модальности или размещения."
+          text="По выбранным фильтрам и поисковому запросу моделей нет. Измените условия или сбросьте фильтры."
           action={
             <button
               type="button"
               className="models-retry"
-              onClick={() => {
-                setModalityFilter("all");
-                setDeploymentFilter("all");
-              }}
+              onClick={resetFilters}
             >
               Сбросить фильтры
             </button>
@@ -388,7 +615,16 @@ export default function Models() {
                   </div>
                 </div>
 
-                <h2 className="model-card__name">{model.name}</h2>
+                <h2 className="model-card__name">
+                  <button
+                    type="button"
+                    className="model-card__name-button"
+                    onClick={() => setSelectedModel(model)}
+                    aria-label={`Подробнее о модели ${model.name}`}
+                  >
+                    {model.name}
+                  </button>
+                </h2>
                 <p className="model-card__vendor">{model.vendor}</p>
 
                 <p className="model-card__role">
@@ -465,6 +701,14 @@ export default function Models() {
                       Источник не указан
                     </span>
                   )}
+                  <button
+                    type="button"
+                    className="model-card__details-btn"
+                    onClick={() => setSelectedModel(model)}
+                    aria-label={`Открыть подробности о модели ${model.name}`}
+                  >
+                    Подробнее
+                  </button>
                 </div>
               </Card>
             </li>
@@ -568,6 +812,151 @@ export default function Models() {
         </span>
         <span>Требования к железу — в документации репозитория.</span>
       </p>
+
+      <Modal
+        open={selectedModel !== null}
+        onClose={() => setSelectedModel(null)}
+        title={selectedModel ? selectedModel.name : "Модель"}
+        size="lg"
+        footer={
+          selectedModel ? (
+            <div className="models-modal__footer">
+              <button
+                type="button"
+                className="models-modal__copy-btn"
+                onClick={() => void handleCopyId(selectedModel.id)}
+                aria-label={`Скопировать ID модели ${selectedModel.id}`}
+              >
+                Скопировать ID
+              </button>
+              <span className="models-modal__copy-status" role="status" aria-live="polite">
+                {copyState === "copied" && "ID скопирован"}
+                {copyState === "error" && "Не удалось скопировать"}
+              </span>
+            </div>
+          ) : undefined
+        }
+      >
+        {selectedModel && (
+          <div className="models-modal">
+            <Callout tone="info">
+              <p className="models-modal__note">
+                Учебный реестр. Модель не подключена, если статус не integrated_mock.
+              </p>
+            </Callout>
+
+            <dl className="models-modal__details">
+              <div className="models-modal__detail">
+                <dt>ID</dt>
+                <dd className="mono">{selectedModel.id}</dd>
+              </div>
+              <div className="models-modal__detail">
+                <dt>Название</dt>
+                <dd>{selectedModel.name}</dd>
+              </div>
+              <div className="models-modal__detail">
+                <dt>Вендор</dt>
+                <dd>{selectedModel.vendor}</dd>
+              </div>
+              <div className="models-modal__detail">
+                <dt>Статус</dt>
+                <dd>
+                  <Badge tone={statusTone(selectedModel.status)} variant="soft" mono>
+                    {statusLabel(selectedModel.status)}
+                  </Badge>
+                </dd>
+              </div>
+              <div className="models-modal__detail">
+                <dt>Модальность</dt>
+                <dd className="mono">{selectedModel.modality}</dd>
+              </div>
+              <div className="models-modal__detail">
+                <dt>Роль</dt>
+                <dd>{selectedModel.role}</dd>
+              </div>
+              <div className="models-modal__detail">
+                <dt>Размещение</dt>
+                <dd>
+                  <span className="model-card__deploy">
+                    <span className="model-card__deploy-icon">
+                      {deploymentIcon(selectedModel.deployment)}
+                    </span>
+                    <span>{DEPLOYMENT_LABEL[selectedModel.deployment] ?? selectedModel.deployment}</span>
+                    <span className="model-card__deploy-code mono">{selectedModel.deployment}</span>
+                  </span>
+                </dd>
+              </div>
+              <div className="models-modal__detail">
+                <dt>Локальность</dt>
+                <dd>
+                  <span className={selectedModel.local ? "model-card__local" : "model-card__remote"}>
+                    {selectedModel.local ? "локально" : "внешне"}
+                  </span>
+                </dd>
+              </div>
+              <div className="models-modal__detail">
+                <dt>Лицензия</dt>
+                <dd className="mono models-modal__license">{selectedModel.license_note}</dd>
+              </div>
+              <div className="models-modal__detail models-modal__detail--full">
+                <dt>Описание</dt>
+                <dd>{selectedModel.description_ru}</dd>
+              </div>
+              <div className="models-modal__detail models-modal__detail--full">
+                <dt>Ограничения</dt>
+                <dd>{selectedModel.limitations_ru}</dd>
+              </div>
+              <div className="models-modal__detail models-modal__detail--full">
+                <dt>Источник</dt>
+                <dd>
+                  {selectedModel.source_url ? (
+                    <a
+                      href={selectedModel.source_url}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="model-card__source"
+                    >
+                      <span>{selectedModel.source_url}</span>
+                      <svg
+                        width="12"
+                        height="12"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M7 17 17 7" />
+                        <path d="M7 7h10v10" />
+                      </svg>
+                      <span className="sr-only">(открывается в новой вкладке)</span>
+                    </a>
+                  ) : (
+                    <span className="model-card__source model-card__source--empty">
+                      Источник не указан
+                    </span>
+                  )}
+                </dd>
+              </div>
+            </dl>
+
+            <div className="models-modal__connect">
+              <p className="models-modal__connect-title">Как подключить локально</p>
+              <p className="models-modal__connect-text">
+                Веса не скачиваются из браузера и не входят в репозиторий. Подключение выполняет
+                администратор локального контура по docs/MODELS.md после проверки лицензии, языка и
+                ресурсов.
+              </p>
+              <p className="models-modal__connect-note">
+                Статус интеграции и готовность к использованию: ТРЕБУЕТ ПРОВЕРКИ для моделей, не
+                помеченных как integrated_mock.
+              </p>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }

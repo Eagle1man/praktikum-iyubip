@@ -18,6 +18,12 @@ interface NavItem {
   icon: (props: IconProps) => JSX.Element;
 }
 
+interface NavGroup {
+  id: string;
+  label: string;
+  items: NavItem[];
+}
+
 interface IconProps {
   className?: string;
 }
@@ -139,14 +145,45 @@ function IconHelp({ className }: IconProps): ReactElement {
   );
 }
 
-const NAV_ITEMS: NavItem[] = [
-  { to: "/", label: "Главная", end: true, icon: IconHome },
-  { to: "/cases", label: "Кейсы", end: false, icon: IconCases },
-  { to: "/explain", label: "Атлас", end: false, icon: IconAtlas },
-  { to: "/models", label: "Модели", end: false, icon: IconModels },
-  { to: "/vision", label: "Визуализация", end: false, icon: IconVision },
-  { to: "/compare", label: "Сравнение", end: false, icon: IconCompare },
+const NAV_GROUPS: NavGroup[] = [
+  {
+    id: "learning",
+    label: "Обучение",
+    items: [
+      { to: "/", label: "Главная", end: true, icon: IconHome },
+      { to: "/cases", label: "Кейсы", end: false, icon: IconCases },
+      { to: "/explain", label: "Атлас", end: false, icon: IconAtlas },
+    ],
+  },
+  {
+    id: "tools",
+    label: "Инструменты",
+    items: [
+      { to: "/models", label: "Модели", end: false, icon: IconModels },
+      { to: "/vision", label: "Визуализация", end: false, icon: IconVision },
+      { to: "/compare", label: "Сравнение", end: false, icon: IconCompare },
+    ],
+  },
 ];
+
+/** Контекстный заголовок верхней полосы по текущему маршруту. */
+function getSectionLabel(pathname: string): string {
+  if (pathname === "/") return "Рабочее пространство";
+  if (pathname === "/cases" || pathname === "/cases/" || pathname === "/app" || pathname === "/app/") return "Кейсы";
+  if (pathname.startsWith("/cases/")) return "Учебный кейс";
+  if (pathname.startsWith("/sessions/") && pathname.endsWith("/debrief")) return "Разбор";
+  if (pathname.startsWith("/sessions/")) return "Сессия";
+  if (pathname === "/models" || pathname.startsWith("/models/")) return "Модели";
+  if (pathname === "/explain" || pathname === "/explain/") return "Атлас";
+  if (pathname.startsWith("/explain/")) return "Атлас";
+  if (pathname === "/vision" || pathname.startsWith("/vision/")) return "Визуализация";
+  if (pathname === "/compare" || pathname.startsWith("/compare/")) return "Сравнение";
+  if (pathname === "/for-hospitals" || pathname.startsWith("/for-hospitals/")) return "Для организаций";
+  return "Рабочее пространство";
+}
+
+const FOR_ORGS_LABEL = "\u0414\u043b\u044f \u043e\u0440\u0433\u0430\u043d\u0438\u0437\u0430\u0446\u0438\u0439";
+
 
 /** Селектор фокуса: элемент для поиска-первого focus trap внутри drawer. */
 const FOCUSABLE_SELECTOR =
@@ -280,13 +317,21 @@ export default function Layout({ user, authReady, onLogout }: LayoutProps): Reac
       <aside className="shell-rail" aria-label="Основная панель">
         <BrandHome />
 
-        <nav className="shell-nav" aria-label="Основная навигация">
-          {NAV_ITEMS.map((item) => (
-            <RailNavLink key={item.to} item={item} />
+                <nav className="shell-nav" aria-label="Основная навигация">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.id} className="shell-nav__group">
+              <p className="shell-nav__group-label">{group.label}</p>
+              {group.items.map((item) => (
+                <RailNavLink key={item.to} item={item} />
+              ))}
+            </div>
           ))}
         </nav>
 
         <div className="shell-rail__foot">
+          <Link className="shell-rail__org-link" to="/for-hospitals">
+            {FOR_ORGS_LABEL}
+          </Link>
           <button
             type="button"
             className="shell-shortcuts-btn"
@@ -331,7 +376,10 @@ export default function Layout({ user, authReady, onLogout }: LayoutProps): Reac
 
         {/* Верхняя контекстная полоса: только контекст, чтобы не конкурировать с контентом. */}
         <div className="shell-topbar" aria-label="Контекст страницы">
-          <p className="shell-topbar__context">CAMPUS / Локальный режим</p>
+          <div className="shell-topbar__context">
+            <p className="shell-topbar__section">{getSectionLabel(location.pathname)}</p>
+            <p className="shell-topbar__sub">CAMPUS / Локальный контур</p>
+          </div>
           <div className="shell-topbar__right">
             <UserMenu user={user} authReady={authReady} onLogout={onLogout} />
             <ScrollProgress />
@@ -348,7 +396,7 @@ export default function Layout({ user, authReady, onLogout }: LayoutProps): Reac
             </div>
           )}
 
-          <div className="global-warning" role="note">
+          <div className="global-warning global-warning--calm" role="note">
             <span className="global-warning__icon" aria-hidden="true">
               <IconShield />
             </span>
@@ -375,8 +423,11 @@ export default function Layout({ user, authReady, onLogout }: LayoutProps): Reac
             <Link className="shell-footer__link" to="/models">
               Модели
             </Link>
-            <Link className="shell-footer__link" to="/compare">
+                        <Link className="shell-footer__link" to="/compare">
               Сравнение
+            </Link>
+            <Link className="shell-footer__link" to="/for-hospitals">
+              {FOR_ORGS_LABEL}
             </Link>
             <a
               className="shell-footer__link"
@@ -422,12 +473,20 @@ export default function Layout({ user, authReady, onLogout }: LayoutProps): Reac
         </div>
 
         <nav className="shell-nav" aria-label="Основная навигация">
-          {NAV_ITEMS.map((item) => (
-            <RailNavLink key={item.to} item={item} onNavigate={closeMenu} />
+          {NAV_GROUPS.map((group) => (
+            <div key={group.id} className="shell-nav__group">
+              <p className="shell-nav__group-label">{group.label}</p>
+              {group.items.map((item) => (
+                <RailNavLink key={item.to} item={item} onNavigate={closeMenu} />
+              ))}
+            </div>
           ))}
         </nav>
 
         <div className="shell-drawer__foot">
+          <Link className="shell-rail__org-link" to="/for-hospitals" onClick={closeMenu}>
+            {FOR_ORGS_LABEL}
+          </Link>
           <button
             type="button"
             className="shell-shortcuts-btn"

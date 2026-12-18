@@ -1,0 +1,48 @@
+.mkt-shell {
+  position: relative;
+}
+
+.mkt-skip-link {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  z-index: 1000;
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 10px 16px;
+  border-radius: var(--mkt-radius, 2px);
+  background: var(--mkt-accent, #0f6258);
+  color: #f8faf7;
+  font-family: var(--mkt-font-sans, "Inter", "Segoe UI", system-ui, sans-serif);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+  transform: translateY(-160%);
+  transition: transform 160ms ease;
+}
+
+.mkt-surface a.mkt-skip-link {
+  color: #f8faf7;
+  text-decoration: none;
+}
+
+.mkt-surface a.mkt-skip-link:hover {
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.mkt-skip-link:focus,
+.mkt-skip-link:focus-visible {
+  transform: translateY(0);
+  outline: 2px solid var(--mkt-accent-strong, #0a4a42);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mkt-skip-link {
+    transition: none;
+  }
+}

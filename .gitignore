@@ -38,6 +38,9 @@ Thumbs.db
 /models/
 *.gguf
 
+# REA-Web capture artifacts (may contain API keys/screenshots)
+.rea/
+
 # Logs
 *.log
 logs/

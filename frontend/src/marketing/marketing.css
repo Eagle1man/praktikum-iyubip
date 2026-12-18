@@ -1,0 +1,311 @@
+/*
+ * Публичная (маркетинговая) поверхность «ПрактикУМ».
+ *
+ * Слой 4: лендинг и публичные страницы для организаций.
+ * Визуальное направление — «спокойная бумага»: тёплый светлый фон,
+ * серифный дисплейный шрифт, сдержанные линии, минимум шума.
+ * Рабочий кабинет (/cases, /models и т.д.) остаётся в тёмной
+ * «инженерной» теме из tokens.css — это два намеренно разных контура.
+ *
+ * Все классы ниже имеют префикс .mkt- и не влияют на остальное приложение.
+ * Компоненты секций лежат в этой же папке и подключают собственные CSS.
+ */
+
+.mkt-surface {
+  /* Локальная палитра: спокойные тона, свой набор (не копия шаблонов). */
+  --mkt-bg: #f4f2eb;
+  --mkt-bg-deep: #eae7dd;
+  --mkt-paper: #fbfaf6;
+  --mkt-ink: #18201f;
+  --mkt-ink-2: #465351;
+  --mkt-ink-3: #6d7875;
+  --mkt-line: #d8d5ca;
+  --mkt-line-strong: #b9b7aa;
+  --mkt-accent: #0f6258;
+  --mkt-accent-strong: #0a4a42;
+  --mkt-accent-soft: #dfede7;
+  --mkt-warm: #b56a2c;
+  --mkt-warm-soft: #f4e7d7;
+  --mkt-danger: #9a3b32;
+  --mkt-radius: 2px;
+  --mkt-shadow: 0 1px 0 rgba(24, 32, 31, 0.04), 0 18px 40px -28px rgba(24, 32, 31, 0.35);
+  --mkt-font-display: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --mkt-font-sans: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mkt-font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, "SFMono-Regular", monospace;
+  --mkt-max: 1180px;
+  --mkt-gutter: clamp(16px, 4vw, 40px);
+  --mkt-space: clamp(56px, 7vw, 104px);
+
+  color-scheme: light;
+  background-color: var(--mkt-bg);
+  /* Едва заметная «бумажная» сетка: 32px, почти исчезает на светлом. */
+  background-image:
+    radial-gradient(1000px 480px at 50% -10%, rgba(15, 98, 88, 0.07), transparent 70%),
+    repeating-linear-gradient(
+      to right,
+      rgba(24, 32, 31, 0.035) 0,
+      rgba(24, 32, 31, 0.035) 1px,
+      transparent 1px,
+      transparent 32px
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      rgba(24, 32, 31, 0.035) 0,
+      rgba(24, 32, 31, 0.035) 1px,
+      transparent 1px,
+      transparent 32px
+    );
+  color: var(--mkt-ink);
+  font-family: var(--mkt-font-sans);
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.mkt-surface p {
+  color: var(--mkt-ink-2);
+}
+
+.mkt-surface h1,
+.mkt-surface h2,
+.mkt-surface h3,
+.mkt-surface h4 {
+  color: var(--mkt-ink);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.mkt-surface a {
+  color: var(--mkt-accent);
+  text-decoration-color: rgba(15, 98, 88, 0.35);
+  text-underline-offset: 3px;
+}
+
+.mkt-surface a:hover {
+  color: var(--mkt-accent-strong);
+  text-decoration-color: var(--mkt-accent-strong);
+}
+
+.mkt-surface :focus-visible {
+  outline: 2px solid var(--mkt-accent);
+  outline-offset: 3px;
+}
+
+.mkt-shell__main {
+  flex: 1 0 auto;
+}
+
+.mkt-container {
+  width: min(100% - (var(--mkt-gutter) * 2), var(--mkt-max));
+  margin-inline: auto;
+}
+
+.mkt-section {
+  padding-block: var(--mkt-space);
+  border-top: 1px solid var(--mkt-line);
+  scroll-margin-top: 72px;
+}
+
+.mkt-section--flush {
+  border-top: none;
+}
+
+.mkt-section--paper {
+  background: var(--mkt-paper);
+}
+
+.mkt-section--deep {
+  background: var(--mkt-bg-deep);
+}
+
+/* Заголовки секций */
+.mkt-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 14px;
+  color: var(--mkt-accent);
+  font-family: var(--mkt-font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.mkt-kicker::before {
+  content: "";
+  width: 22px;
+  height: 1px;
+  background: currentColor;
+  flex: none;
+}
+
+.mkt-title {
+  margin: 0;
+  font-family: var(--mkt-font-display);
+  font-size: clamp(28px, 3.4vw, 42px);
+  font-weight: 500;
+  line-height: 1.14;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+}
+
+.mkt-lead {
+  margin: 14px 0 0;
+  max-width: 62ch;
+  font-size: clamp(15px, 1.4vw, 18px);
+  line-height: 1.6;
+  color: var(--mkt-ink-2);
+}
+
+.mkt-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin-bottom: clamp(24px, 3vw, 40px);
+}
+
+.mkt-section-head__text {
+  max-width: 70ch;
+}
+
+.mkt-index {
+  font-family: var(--mkt-font-mono);
+  font-size: 12px;
+  color: var(--mkt-ink-3);
+  letter-spacing: 0.08em;
+}
+
+/* Кнопки */
+.mkt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  border: 1px solid transparent;
+  border-radius: var(--mkt-radius);
+  font-family: var(--mkt-font-sans);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease,
+    transform 160ms ease;
+}
+
+.mkt-surface a.mkt-btn,
+.mkt-surface a.mkt-btn:hover {
+  text-decoration: none;
+}
+
+.mkt-btn:active {
+  transform: translateY(1px);
+}
+
+.mkt-btn--primary {
+  background: var(--mkt-accent);
+  border-color: var(--mkt-accent);
+  color: #f8faf7 !important;
+}
+
+.mkt-btn--primary:hover {
+  background: var(--mkt-accent-strong);
+  border-color: var(--mkt-accent-strong);
+  color: #ffffff !important;
+}
+
+.mkt-btn--secondary {
+  background: transparent;
+  border-color: var(--mkt-ink);
+  color: var(--mkt-ink) !important;
+}
+
+.mkt-btn--secondary:hover {
+  background: var(--mkt-ink);
+  color: var(--mkt-paper) !important;
+}
+
+.mkt-btn--quiet {
+  background: transparent;
+  border-color: var(--mkt-line-strong);
+  color: var(--mkt-ink) !important;
+}
+
+.mkt-btn--quiet:hover {
+  border-color: var(--mkt-ink);
+  background: var(--mkt-paper);
+}
+
+.mkt-btn--sm {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+}
+
+.mkt-btn--lg {
+  min-height: 50px;
+  padding: 0 26px;
+  font-size: 16px;
+}
+
+/* Метки, карточки, сетки-утилиты */
+.mkt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1px solid var(--mkt-line-strong);
+  border-radius: var(--mkt-radius);
+  background: var(--mkt-paper);
+  color: var(--mkt-ink-2);
+  font-family: var(--mkt-font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+.mkt-badge--accent {
+  border-color: rgba(15, 98, 88, 0.35);
+  background: var(--mkt-accent-soft);
+  color: var(--mkt-accent-strong);
+}
+
+.mkt-badge--warm {
+  border-color: rgba(181, 106, 44, 0.35);
+  background: var(--mkt-warm-soft);
+  color: #7a4314;
+}
+
+.mkt-grid {
+  display: grid;
+  gap: 16px;
+}
+
+.mkt-mono {
+  font-family: var(--mkt-font-mono);
+}
+
+/* Доступность: уважаем системную настройку движения. */
+@media (prefers-reduced-motion: reduce) {
+  .mkt-btn {
+    transition: none;
+  }
+}
+
+/* Мобильная типографика: не даём заголовкам расползаться. */
+@media (max-width: 640px) {
+  .mkt-section-head {
+    align-items: flex-start;
+  }
+  .mkt-btn--lg {
+    width: 100%;
+  }
+}
