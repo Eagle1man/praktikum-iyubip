@@ -12,6 +12,33 @@ import "./CaseLibrary.css";
 
 type ViewMode = "grid" | "list";
 
+const LEARNING_STEPS = [
+  {
+    id: "scenario",
+    step: "01",
+    title: "Сценарий",
+    description: "Жалоба и учебный кейс",
+  },
+  {
+    id: "questions",
+    step: "02",
+    title: "Вопросы",
+    description: "Сбор анамнеза и уточнения",
+  },
+  {
+    id: "actions",
+    step: "03",
+    title: "Действия",
+    description: "Назначения и наблюдение",
+  },
+  {
+    id: "debrief",
+    step: "04",
+    title: "Разбор",
+    description: "Чек-лист, красные флаги и черновик разбора",
+  },
+] as const;
+
 const SPECIALTY_CODE: Record<string, string> = {
   nursing: "34.02.01",
   dentistry: "31.02.02",
@@ -257,6 +284,43 @@ export default function CaseLibrary() {
     [cases],
   );
 
+  const specialtyCounts = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const counts: Record<string, number> = {};
+    for (const item of cases) {
+      if (difficulty !== "all" && item.difficulty !== difficulty) continue;
+      if (q) {
+        const hay = `${item.title} ${item.short_description}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      counts[item.specialty] = (counts[item.specialty] ?? 0) + 1;
+    }
+    return counts;
+  }, [cases, difficulty, query]);
+
+  const difficultyCounts = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const counts: Record<string, number> = {};
+    for (const item of cases) {
+      if (specialty !== "all" && item.specialty !== specialty) continue;
+      if (q) {
+        const hay = `${item.title} ${item.short_description}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      counts[item.difficulty] = (counts[item.difficulty] ?? 0) + 1;
+    }
+    return counts;
+  }, [cases, specialty, query]);
+
+  const totalForSpecialty = useMemo(
+    () => Object.values(specialtyCounts).reduce((sum, value) => sum + value, 0),
+    [specialtyCounts],
+  );
+  const totalForDifficulty = useMemo(
+    () => Object.values(difficultyCounts).reduce((sum, value) => sum + value, 0),
+    [difficultyCounts],
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return cases.filter((item) => {
@@ -300,6 +364,40 @@ export default function CaseLibrary() {
           </div>
         </div>
       </header>
+
+      <section className="cases-route" aria-labelledby="cases-route-title">
+        <div className="cases-route__head">
+          <div className="cases-route__intro">
+            <p className="kicker cases-route__kicker">УЧЕБНЫЙ МАРШРУТ</p>
+            <h2 id="cases-route-title" className="cases-route__title">Как проходит кейс</h2>
+            <p className="cases-route__lead">
+              От первого вопроса до разбора: каждый шаг фиксирует учебное решение, а не готовый клинический вердикт.
+            </p>
+          </div>
+          <p className="cases-route__note">
+            <span className="cases-route__note-label">Важно</span>
+            <span className="cases-route__note-text">
+              ИИ готовит черновик разбора — итоговое решение принимает преподаватель.
+            </span>
+          </p>
+        </div>
+        <ol className="cases-route__steps">
+          {LEARNING_STEPS.map((step) => (
+            <li key={step.id} className="cases-route__step">
+              <span className="cases-route__step-num mono" aria-hidden="true">
+                {step.step}
+              </span>
+              <div className="cases-route__step-body">
+                <p className="cases-route__step-title">
+                  <span className="sr-only">Шаг {step.step}: </span>
+                  {step.title}
+                </p>
+                <p className="cases-route__step-desc">{step.description}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </section>
 
       <section className="cases-filters" aria-label="Фильтры каталога">
         <div className="cases-filters__row">
@@ -365,7 +463,8 @@ export default function CaseLibrary() {
                 onClick={() => setSpecialty("all")}
               >
                 <span className="cases-chip__dot" aria-hidden="true" />
-                Все
+                <span className="cases-chip__label">Все</span>
+                <span className="cases-chip__count mono">{totalForSpecialty}</span>
               </button>
               {specialties.map((item) => (
                 <button
@@ -376,7 +475,8 @@ export default function CaseLibrary() {
                   onClick={() => setSpecialty(item)}
                 >
                   <span className="cases-chip__dot" aria-hidden="true" />
-                  {specialtyLabel(item)}
+                  <span className="cases-chip__label">{specialtyLabel(item)}</span>
+                  <span className="cases-chip__count mono">{specialtyCounts[item] ?? 0}</span>
                 </button>
               ))}
             </div>
@@ -394,7 +494,8 @@ export default function CaseLibrary() {
                 onClick={() => setDifficulty("all")}
               >
                 <span className="cases-chip__dot" aria-hidden="true" />
-                Все
+                <span className="cases-chip__label">Все</span>
+                <span className="cases-chip__count mono">{totalForDifficulty}</span>
               </button>
               {difficulties.map((item) => (
                 <button
@@ -405,7 +506,8 @@ export default function CaseLibrary() {
                   onClick={() => setDifficulty(item)}
                 >
                   <span className="cases-chip__dot" aria-hidden="true" />
-                  {difficultyLabel(item)}
+                  <span className="cases-chip__label">{difficultyLabel(item)}</span>
+                  <span className="cases-chip__count mono">{difficultyCounts[item] ?? 0}</span>
                 </button>
               ))}
             </div>
@@ -417,7 +519,7 @@ export default function CaseLibrary() {
         <p className="cases-meta__count">
           <span className="cases-meta__label">Найдено</span>
           <span className="cases-meta__value mono">
-            {filtered.length} / {cases.length}
+            {filtered.length} из {cases.length}
           </span>
         </p>
         {hasActiveFilters ? (
@@ -489,11 +591,17 @@ export default function CaseLibrary() {
                   </div>
                 </div>
                 <div className="case-card__footer">
-                  <span className="case-card__meta">
-                    <ClockIcon />
-                    <span className="mono">{item.duration_min}</span>
-                    <span className="case-card__meta-unit">мин</span>
-                  </span>
+                  <div className="case-card__meta-group">
+                    <span className="case-card__meta">
+                      <ClockIcon />
+                      <span className="mono">{item.duration_min}</span>
+                      <span className="case-card__meta-unit">мин</span>
+                    </span>
+                    <span className="case-card__route" aria-label="Учебный маршрут: 4 шага, разбор с преподавателем">
+                      <span className="case-card__route-dot" aria-hidden="true" />
+                      <span className="case-card__route-text">4 шага · разбор с преподавателем</span>
+                    </span>
+                  </div>
                   <span className="case-card__cta" aria-hidden="true">
                     <span className="case-card__cta-text">Открыть</span>
                     <ArrowIcon />

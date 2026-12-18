@@ -1,6 +1,7 @@
 ﻿import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import Layout from "./components/Layout";
+import PublicShell from "./marketing/PublicShell";
 import { ChunkErrorBoundary, RouteFallback } from "./components/RouteFallback";
 import { DEMO_MODE, fetchMe, logout } from "./auth/session";
 import type { AuthUser } from "./auth/session";
@@ -8,6 +9,7 @@ import type { AuthUser } from "./auth/session";
 // Ленивая загрузка страниц: каждый маршрут попадает в отдельный чанк,
 // чтобы стартовый бандл не тащил тяжёлые экраны (CaseSession, Debrief и др.).
 const Landing = lazy(() => import("./pages/Landing"));
+const ForHospitals = lazy(() => import("./pages/ForHospitals"));
 const CaseLibrary = lazy(() => import("./pages/CaseLibrary"));
 const CaseSession = lazy(() => import("./pages/CaseSession"));
 const Debrief = lazy(() => import("./pages/Debrief"));
@@ -127,6 +129,25 @@ export default function App() {
               />
             }
           />
+
+          {/* Публичные маркетинговые страницы — вне продуктового Layout. */}
+          <Route
+            path="/"
+            element={
+              <PublicShell>
+                <Landing />
+              </PublicShell>
+            }
+          />
+          <Route
+            path="/for-hospitals"
+            element={
+              <PublicShell>
+                <ForHospitals />
+              </PublicShell>
+            }
+          />
+
           <Route
             element={
               <Layout
@@ -136,7 +157,6 @@ export default function App() {
               />
             }
           >
-            <Route index element={<Landing />} />
             <Route path="/explain" element={<ExplainIndex />} />
             <Route path="/explain/:slug" element={<ExplainDetail />} />
             <Route path="/models" element={<Models />} />

@@ -1,0 +1,223 @@
+/*
+ * LandingHow — секция «Как это работает» (5 шагов учебного разбора).
+ * Префикс .lp-how, чтобы не конфликтовать с marketing.css и другими секциями.
+ */
+
+.lp-how__head {
+  margin-bottom: clamp(28px, 3.5vw, 44px);
+}
+
+.lp-how__steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 0;
+  counter-reset: none;
+}
+
+/* --- Карточка шага (мобильный: вертикальный список с соединительной линией) --- */
+.lp-how__step {
+  position: relative;
+  margin-left: 18px;
+  padding: 0 0 28px 32px;
+  border-left: 1px solid var(--mkt-line);
+}
+
+.lp-how__step:last-child {
+  padding-bottom: 0;
+  border-left-color: transparent;
+}
+
+.lp-how__step-top {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+}
+
+.lp-how__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  padding: 2px 0;
+  background: var(--mkt-paper);
+  color: var(--mkt-accent);
+  font-family: var(--mkt-font-mono);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+}
+
+/* Горизонтальная линия внутри step-top: на мобильном скрыта,
+   на десктопе тянется от номера вправо. */
+.lp-how__line {
+  display: none;
+}
+
+.lp-how__eyebrow {
+  margin: 2px 0 8px;
+  color: var(--mkt-ink-3);
+  font-family: var(--mkt-font-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.lp-how__step-title {
+  margin: 0 0 8px;
+  color: var(--mkt-ink);
+  font-family: var(--mkt-font-display);
+  font-size: clamp(20px, 2vw, 24px);
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+}
+
+.lp-how__step-text {
+  margin: 0;
+  max-width: 34ch;
+  color: var(--mkt-ink-2);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+/* Лёгкий hover: только смещение оттенка номера, без «шумной» анимации. */
+@media (hover: hover) {
+  .lp-how__step-title {
+    transition: color 160ms ease;
+  }
+  .lp-how__step:hover .lp-how__step-title {
+    color: var(--mkt-accent-strong);
+  }
+}
+
+/* --- Планшет: 2-3 колонки, горизонтальная лента --- */
+@media (min-width: 700px) {
+  .lp-how__steps {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 32px 24px;
+  }
+
+  .lp-how__step {
+    margin-left: 0;
+    padding: 0;
+    border-left: none;
+  }
+
+  .lp-how__step:last-child {
+    padding-bottom: 0;
+  }
+
+  .lp-how__step-top {
+    position: static;
+    transform: none;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 18px;
+  }
+
+  .lp-how__num {
+    min-width: auto;
+    padding: 0;
+    background: transparent;
+    font-size: 28px;
+  }
+
+  .lp-how__line {
+    display: block;
+    flex: 1 1 auto;
+    height: 1px;
+    background: var(--mkt-line);
+    min-width: 16px;
+    align-self: center;
+    margin-top: 4px;
+  }
+
+  /* У последнего шага в ряду линия не обязательна, но оставляем как
+     декоративную отсечку — она указывает продолжение/завершение. */
+  .lp-how__step:last-child .lp-how__line {
+    background: linear-gradient(to right, var(--mkt-line), transparent);
+  }
+
+  .lp-how__eyebrow {
+    margin-top: 0;
+  }
+
+  .lp-how__step-text {
+    max-width: 28ch;
+  }
+}
+
+/* --- Десктоп: 5 колонок --- */
+@media (min-width: 1120px) {
+  .lp-how__steps {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 24px;
+  }
+
+  .lp-how__num {
+    font-size: 30px;
+  }
+
+  .lp-how__step-text {
+    max-width: 24ch;
+  }
+}
+
+/* --- Завершающая плашка --- */
+.lp-how__note {
+  margin-top: clamp(28px, 4vw, 44px);
+  padding: 18px 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  border: 1px solid var(--mkt-line);
+  border-left: 3px solid var(--mkt-accent);
+  background: var(--mkt-bg);
+  border-radius: var(--mkt-radius);
+  max-width: 860px;
+}
+
+.lp-how__note-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  color: var(--mkt-accent);
+  margin-top: 1px;
+}
+
+.lp-how__note-text {
+  margin: 0;
+  color: var(--mkt-ink-2);
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.lp-how__note-label {
+  color: var(--mkt-ink);
+  font-weight: 600;
+}
+
+@media (max-width: 699px) {
+  .lp-how__note {
+    margin-left: 18px;
+  }
+}
+
+/* Доступность: без анимаций при prefers-reduced-motion. */
+@media (prefers-reduced-motion: reduce) {
+  .lp-how__step-title {
+    transition: none;
+  }
+}

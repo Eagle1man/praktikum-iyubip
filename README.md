@@ -174,6 +174,11 @@ docs/       концепция, архитектура, API, принципы, �
 scripts/    install / start / health (Windows PowerShell)
 ```
 
+## Документация
+
+- [docs/TOOLING_REA_WEB.md](docs/TOOLING_REA_WEB.md) — dev-only инструменты REA-Web (реверс-инжиниринг публичных референсов, политика использования, установка).
+- [docs/LAYER4_LANDING_SAAS.md](docs/LAYER4_LANDING_SAAS.md) — слой 4: лендинг, публичные страницы и SaaS-оболочка (референсы, решения, чек-лист).
+
 ## Инфраструктура
 
 Платформа рассчитана на локальное (on-prem) развёртывание: сервер с GPU для LLM, PostgreSQL+pgvector, MinIO, рабочие места в браузере. Для пилота рекомендован **профиль B** (1×48 ГБ VRAM или 2×24 ГБ, 256 ГБ RAM, 24–32 ядра, 4 ТБ NVMe + backup; ориентир 30–50 сессий / 60–120 студентов). Профиль A подходит для демо одной группы, C — для масштаба, D — опционально для QLoRA. Все числа — ориентиры, подтверждаются benchmark-до закупки. Подробно: [docs/INFRASTRUCTURE.md](docs/INFRASTRUCTURE.md).
