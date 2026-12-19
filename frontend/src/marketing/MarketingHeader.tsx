@@ -20,6 +20,7 @@ const ANCHORS: NavAnchor[] = [
 const SECONDARY_LINKS: NavAnchor[] = [
   { label: "Атлас", to: "/explain" },
   { label: "Модели", to: "/models" },
+  { label: "Документация", to: "/documentation" },
 ];
 
 function MenuIcon(): ReactElement {

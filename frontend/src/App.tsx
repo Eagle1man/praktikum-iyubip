@@ -1,4 +1,4 @@
-﻿import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useState } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import Layout from "./components/Layout";
 import PublicShell from "./marketing/PublicShell";
@@ -16,6 +16,7 @@ const Debrief = lazy(() => import("./pages/Debrief"));
 const Models = lazy(() => import("./pages/Models"));
 const Vision = lazy(() => import("./pages/Vision"));
 const Compare = lazy(() => import("./pages/Compare"));
+const Documentation = lazy(() => import("./pages/Documentation"));
 const ExplainIndex = lazy(() => import("./pages/ExplainIndex"));
 const ExplainDetail = lazy(() => import("./pages/ExplainDetail"));
 const Login = lazy(() => import("./pages/Login"));
@@ -162,6 +163,7 @@ export default function App() {
             <Route path="/models" element={<Models />} />
             <Route path="/vision" element={<Vision />} />
             <Route path="/compare" element={<Compare />} />
+            <Route path="/documentation" element={<Documentation />} />
 
             <Route element={<RequireAuth user={user} authStatus={authStatus} />}>
               <Route path="/app" element={<CaseLibrary />} />

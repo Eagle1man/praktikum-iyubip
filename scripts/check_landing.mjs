@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Smoke-check for Layer 4 landing/SaaS shell.
+ * Smoke-check for Layer 4 landing/SaaS shell + Layer 5 documentation module.
  * Node 20+ ESM, stdlib only. No package installs, no network calls except localhost.
  *
  * Usage:
@@ -247,6 +247,11 @@ async function main() {
         { name: "has footer marker", pattern: /mkt-footer|<footer/i },
         { name: "has disclaimer \u041d\u0435 \u043c\u0435\u0434\u0438\u0446\u0438\u043d\u0441\u043a\u043e\u0435 \u0438\u0437\u0434\u0435\u043b\u0438\u0435", pattern: "\u041d\u0435 \u043c\u0435\u0434\u0438\u0446\u0438\u043d\u0441\u043a\u043e\u0435 \u0438\u0437\u0434\u0435\u043b\u0438\u0435" },
         { name: "has \u0420\u0435\u0448\u0435\u043d\u0438\u0435 \u043f\u0440\u0438\u043d\u0438\u043c\u0430\u0435\u0442 \u043f\u0440\u0435\u043f\u043e\u0434\u0430\u0432\u0430\u0442\u0435\u043b\u044c", pattern: "\u0420\u0435\u0448\u0435\u043d\u0438\u0435 \u043f\u0440\u0438\u043d\u0438\u043c\u0430\u0435\u0442 \u043f\u0440\u0435\u043f\u043e\u0434\u0430\u0432\u0430\u0442\u0435\u043b\u044c" },
+        // Слой 5: промо-блок модуля документации на лендинге.
+        { name: "has #documentation-promo", pattern: 'id="documentation-promo"' },
+        { name: "has doc promo surface", pattern: /lp-docpromo__card|lp-docpromo/ },
+        { name: "has link to /documentation", pattern: 'href="/documentation"' },
+        { name: "has \u0410\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0437\u0430\u0446\u0438\u044f \u043c\u0435\u0434\u0438\u0446\u0438\u043d\u0441\u043a\u043e\u0439 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0430\u0446\u0438\u0438", pattern: "\u0410\u0432\u0442\u043e\u043c\u0430\u0442\u0438\u0437\u0430\u0446\u0438\u044f \u043c\u0435\u0434\u0438\u0446\u0438\u043d\u0441\u043a\u043e\u0439 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0430\u0446\u0438\u0438" },
       ],
     },
     {
@@ -275,6 +280,24 @@ async function main() {
         { name: "has \u0423\u0447\u0435\u0431\u043d\u044b\u0439 \u043c\u0430\u0440\u0448\u0440\u0443\u0442", pattern: "\u0423\u0447\u0435\u0431\u043d\u044b\u0439 \u043c\u0430\u0440\u0448\u0440\u0443\u0442" },
         { name: "has case cards", pattern: /case-card|cases-grid__item|cases-list__item/i },
         { name: "no error", pattern: /\u041d\u0435\s+\u0443\u0434\u0430\u043b\u043e\u0441\u044c\s+\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c\s+\u043a\u0435\u0439\u0441\u044b|cases-callout--danger/i, present: false },
+      ],
+    },
+    {
+      // Слой 5: модуль «Автоматизация медицинской документации» (demo-режим, данные из API/контента).
+      route: "/documentation",
+      checks: [
+        { name: "has app-header", pattern: "app-header" },
+        { name: "has doc-page", pattern: "doc-page" },
+        { name: "has doc-hero", pattern: "doc-hero" },
+        { name: "has doc-callout", pattern: "doc-callout" },
+        { name: "has search input", pattern: /type="search"[^>]*aria-label="[^"]+"|aria-label="[^"]+"[^>]*type="search"/i },
+        { name: "has catalog counter", pattern: /doc-catalog-results__count/ },
+        { name: "has \u041d\u0430\u0439\u0434\u0435\u043d\u043e:", pattern: "\u041d\u0430\u0439\u0434\u0435\u043d\u043e:" },
+        { name: "has doc-form-list", pattern: "doc-form-list" },
+        { name: "has form cards (catalog rendered)", pattern: "doc-form-card" },
+        { name: "has \u041d\u0435 \u043c\u0435\u0434\u0438\u0446\u0438\u043d\u0441\u043a\u043e\u0435 \u0438\u0437\u0434\u0435\u043b\u0438\u0435", pattern: "\u041d\u0435 \u043c\u0435\u0434\u0438\u0446\u0438\u043d\u0441\u043a\u043e\u0435 \u0438\u0437\u0434\u0435\u043b\u0438\u0435" },
+        { name: "has \u0422\u0420\u0415\u0411\u0423\u0415\u0422 \u041f\u0420\u041e\u0412\u0415\u0420\u041a\u0418", pattern: "\u0422\u0420\u0415\u0411\u0423\u0415\u0422 \u041f\u0420\u041e\u0412\u0415\u0420\u041a\u0418" },
+        { name: "no load error / no loading skeleton", pattern: /\u041d\u0435\s+\u0443\u0434\u0430\u043b\u043e\u0441\u044c\s+\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c\s+\u043c\u043e\u0434\u0443\u043b\u044c|doc-loading/i, present: false },
       ],
     },
     {
@@ -340,6 +363,8 @@ async function main() {
       { name: "for-hospitals-mobile.png", route: "/for-hospitals", windowSize: "390,3200" },
       { name: "models-desktop.png", route: "/models", windowSize: "1440,1600" },
       { name: "cases-desktop.png", route: "/cases", windowSize: "1440,1600" },
+      { name: "documentation-desktop.png", route: "/documentation", windowSize: "1440,3600" },
+      { name: "documentation-mobile.png", route: "/documentation", windowSize: "390,3600" },
       { name: "models-mobile.png", route: "/models", windowSize: "390,1600" },
       { name: "cases-mobile.png", route: "/cases", windowSize: "390,1800" },
     ];

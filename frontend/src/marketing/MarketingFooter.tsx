@@ -7,6 +7,7 @@ const PLATFORM_LINKS = [
   { label: "Атлас", to: "/explain" },
   { label: "Модели", to: "/models" },
   { label: "Сравнение", to: "/compare" },
+  { label: "Документация", to: "/documentation" },
 ] as const;
 
 const PROJECT_LINKS = [

@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { DEMO_MODE } from "../api/client";
@@ -135,6 +135,17 @@ function IconHelp({ className }: IconProps): ReactElement {
   );
 }
 
+function IconDocumentation({ className }: IconProps): ReactElement {
+  return (
+    <svg {...iconBase} className={className}>
+      <path d="M7 3.75h7L19.25 9v9.25a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z" />
+      <path d="M14 3.75V9h5.25" />
+      <path d="M8.5 13h7" />
+      <path d="M8.5 16.5h5" />
+    </svg>
+  );
+}
+
 const NAV_ITEMS: NavItem[] = [
   { to: "/", label: "Главная", end: true, icon: IconHome },
   { to: "/cases", label: "Кейсы", end: false, icon: IconCases },
@@ -142,6 +153,7 @@ const NAV_ITEMS: NavItem[] = [
   { to: "/models", label: "Модели", end: false, icon: IconModels },
   { to: "/vision", label: "Визуализация", end: false, icon: IconVision },
   { to: "/compare", label: "Сравнение", end: false, icon: IconCompare },
+  { to: "/documentation", label: "Документация", end: false, icon: IconDocumentation },
 ];
 
 /** В шапке «Главная» не дублируется: на неё ведёт бренд. */
