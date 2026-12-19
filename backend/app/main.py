@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, cases, health, models, sessions, vision
+from app.api import auth, cases, documentation, health, models, sessions, vision
 from app.config import get_settings
 from app.core.deps import get_current_user, verify_csrf
 from app.db.session import dispose_engine, init_db
@@ -39,6 +39,7 @@ def create_app() -> FastAPI:
     # Публичные маршруты: проверка живости, реестр моделей и вход.
     app.include_router(health.router, prefix="/api", tags=["health"])
     app.include_router(models.router, prefix="/api", tags=["models"])
+    app.include_router(documentation.router, prefix="/api", tags=["documentation"])
     app.include_router(auth.router, prefix="/api", tags=["auth"])
 
     # Всё остальное требует входа. CSRF проверяется на уровне роутера,
