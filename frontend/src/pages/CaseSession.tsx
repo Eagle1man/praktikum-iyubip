@@ -114,7 +114,7 @@ export default function CaseSession() {
   const initCacheRef = useRef<{ key: string; promise: Promise<InitData> } | null>(
     null,
   );
-  const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const messagesRef = useRef<HTMLDivElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const elapsed = useElapsedTime(session?.started_at);
 
@@ -163,7 +163,12 @@ export default function CaseSession() {
   }, [caseId, retryKey]);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    // Прокручиваем только ленту диалога, а не окно: иначе на мобильном
+    // страница «прыгает» вниз при загрузке и скрывает шапку/пациента.
+    const list = messagesRef.current;
+    if (!list) return;
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    list.scrollTo({ top: list.scrollHeight, behavior: reduce ? "auto" : "smooth" });
   }, [session?.messages.length]);
 
   const events = useMemo<SessionEvent[]>(() => {
@@ -515,7 +520,13 @@ export default function CaseSession() {
               </div>
             </div>
 
-            <div className="cs-messages" aria-live="polite" aria-label="Лента сообщений" aria-relevant="additions">
+            <div
+              ref={messagesRef}
+              className="cs-messages"
+              aria-live="polite"
+              aria-label="Лента сообщений"
+              aria-relevant="additions"
+            >
               {session.messages.length === 0 ? (
                 <div className="cs-messages__empty">
                   <p className="cs-muted">Сообщений пока нет. Напишите вопрос пациенту.</p>
@@ -544,7 +555,6 @@ export default function CaseSession() {
                   );
                 })
               )}
-              <div ref={messagesEndRef} />
             </div>
 
             <div className="cs-composer-wrap">

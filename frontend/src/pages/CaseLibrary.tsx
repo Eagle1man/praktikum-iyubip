@@ -115,9 +115,9 @@ function SpecialtyIllustration({ specialty }: { specialty: string }) {
     "aria-hidden": true as const,
     focusable: "false" as const,
   };
-  const stroke = "var(--line-3)";
-  const accent = "var(--primary)";
-  const soft = "var(--primary-soft)";
+  const stroke = "var(--card-line, var(--line-3))";
+  const accent = "var(--card-ink, var(--primary))";
+  const soft = "var(--card-soft, var(--primary-soft))";
 
   if (specialty === "nursing") {
     // сердце + пульс
@@ -162,7 +162,7 @@ function SpecialtyIllustration({ specialty }: { specialty: string }) {
         <g transform="rotate(-30 48 36)">
           <path d="M34 24h14a10 10 0 0 1 0 20H34a10 10 0 0 1 0-20Z" stroke={stroke} strokeWidth="1.4" fill={soft} />
           <path d="M48 24v20" stroke={stroke} strokeWidth="1.4" />
-          <path d="M34 24h14a10 10 0 0 1 0 20H48V24H34Z" fill="rgba(63,217,190,0.18)" />
+          <path d="M34 24h14a10 10 0 0 1 0 20H48V24H34Z" fill={soft} />
         </g>
         <path d="M66 18h6m-3-3v6" stroke={accent} strokeWidth="1.2" strokeLinecap="square" />
         <circle cx="24" cy="48" r="2" stroke={accent} strokeWidth="1" />
@@ -573,7 +573,11 @@ export default function CaseLibrary() {
         <ul className="cases-grid" aria-label="Список кейсов">
           {filtered.map((item, index) => (
             <Reveal key={item.case_id} as="li" delay={Math.min(index, 8) * 60} className="cases-grid__item">
-              <Link to={`/cases/${encodeURIComponent(item.case_id)}`} className="case-card">
+              <Link
+                to={`/cases/${encodeURIComponent(item.case_id)}`}
+                className="case-card"
+                data-specialty={item.specialty}
+              >
                 <div className="case-card__top">
                   <span className="case-card__code mono">{specialtyCode(item.specialty)}</span>
                   <Badge tone={difficultyTone(item.difficulty)} variant="outline" mono>
@@ -635,6 +639,7 @@ export default function CaseLibrary() {
                     to={`/cases/${encodeURIComponent(item.case_id)}`}
                     className="cases-list__row cases-list__row--link"
                     role="row"
+                    data-specialty={item.specialty}
                   >
                     <span className="cases-list__cell cases-list__cell--code mono" role="cell">
                       {specialtyCode(item.specialty)}

@@ -138,6 +138,13 @@
   .shell-footer,
   .shell-banners,
   .shell-banner,
+  .app-header,
+  .app-utility,
+  .app-notice,
+  .app-banners,
+  .app-footer,
+  .app-drawer,
+  .app-drawer-overlay,
   .offline-banner,
   .global-warning,
   .shell-drawer,
@@ -152,6 +159,11 @@
     display: block !important;
     min-height: auto !important;
     background: #fff !important;
+  }
+
+  .app-main__inner {
+    width: auto !important;
+    padding: 0 !important;
   }
 
   .shell-main-wrap,

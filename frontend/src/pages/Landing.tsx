@@ -7,6 +7,7 @@ import LandingPreview from "../marketing/LandingPreview";
 import LandingFeatures from "../marketing/LandingFeatures";
 import LandingHow from "../marketing/LandingHow";
 import LandingScenarios from "../marketing/LandingScenarios";
+import DocumentationPromo from "../marketing/DocumentationPromo";
 import LandingAudience from "../marketing/LandingAudience";
 import LandingContacts from "../marketing/LandingContacts";
 import "./Landing.css";
@@ -72,6 +73,7 @@ export default function Landing() {
       <LandingFeatures />
       <LandingHow />
       <LandingScenarios cases={cases} loading={loading} error={error} />
+      <DocumentationPromo />
       <LandingAudience />
       <LandingContacts />
     </div>

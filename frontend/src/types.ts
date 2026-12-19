@@ -125,3 +125,183 @@ export interface HealthStatus {
   edition?: string;
   clinic_enabled?: boolean;
 }
+
+// ---------------------------------------------------------------------------
+// Слой 5. Учебный модуль «Автоматизация медицинской документации»
+// Схема канонического контента: content/documentation/SCHEMA.md
+// ---------------------------------------------------------------------------
+
+export type DocumentationSetting =
+  | "inpatient"
+  | "outpatient"
+  | "preventive"
+  | "children"
+  | "emergency"
+  | "primary_care"
+  | "statistics";
+
+export type DocumentationClass = "A" | "B" | "C";
+
+export interface DocumentationField {
+  field: string;
+  source: string;
+  technique: string;
+  human_role: string;
+}
+
+export interface DocumentationSection {
+  title: string;
+  fields: DocumentationField[];
+}
+
+export interface DocumentationForm {
+  id: string;
+  code: string;
+  title: string;
+  setting: DocumentationSetting;
+  document_class: DocumentationClass;
+  summary: string;
+  automation: string[];
+  residual_human_work: string[];
+  sections: DocumentationSection[];
+  requires_verification: boolean;
+  source_note: string;
+}
+
+export interface DocumentationMeta {
+  title: string;
+  subtitle: string;
+  disclaimer: string;
+  source_note: string;
+  requires_verification: boolean;
+}
+
+export interface DocumentationClassInfo {
+  id: DocumentationClass;
+  title: string;
+  summary: string;
+  automation: string;
+  examples: string[];
+}
+
+export interface DocumentationLayer {
+  n: number;
+  title: string;
+  summary: string;
+  points: string[];
+  requires_verification: boolean;
+}
+
+export type CodeModelDecision = "code" | "model" | "hybrid";
+
+export interface CodeVsModelItem {
+  task: string;
+  decision: CodeModelDecision;
+  decision_label: string;
+  reason: string;
+  detail: string;
+}
+
+export type StackTier = "минимум" | "стандарт" | "расширенный";
+
+export interface StackCandidate {
+  name: string;
+  category: string;
+  size: string;
+  role: string;
+  note: string;
+  license_status: string;
+  tier: StackTier;
+  connected: boolean;
+}
+
+export interface HardwareProfile {
+  id: "minimum" | "standard" | "extended";
+  title: string;
+  hardware: string;
+  works: string[];
+  audience: string;
+}
+
+export interface PriorityItem {
+  rank: number;
+  document: string;
+  reason: string;
+}
+
+export interface RoadmapStage {
+  stage: string;
+  title: string;
+  items: string[];
+  requires_verification: boolean;
+}
+
+export interface RoleScenario {
+  id: string;
+  role: string;
+  points: string[];
+}
+
+export interface DocumentationRisk {
+  risk: string;
+  essence: string;
+  mitigation: string;
+}
+
+export interface SourceClaim {
+  label: string;
+  value: string;
+  note: string;
+}
+
+export interface DocumentationMetrics {
+  source_claims: SourceClaim[];
+  recommended: string[];
+}
+
+export interface DocumentationFaqItem {
+  question: string;
+  answer: string;
+}
+
+export interface PipelineRecordField {
+  name: string;
+  value: string;
+}
+
+export interface PipelineForm {
+  code: string;
+  title: string;
+  fields: string[];
+  note: string;
+}
+
+export interface DocumentationPipeline {
+  label: string;
+  note: string;
+  record: PipelineRecordField[];
+  forms: PipelineForm[];
+}
+
+export interface DocumentationOverview {
+  schema_version: number;
+  meta: DocumentationMeta;
+  classes: DocumentationClassInfo[];
+  layers: DocumentationLayer[];
+  code_vs_model: CodeVsModelItem[];
+  stack: StackCandidate[];
+  profiles: HardwareProfile[];
+  priorities: PriorityItem[];
+  roadmap: RoadmapStage[];
+  roles: RoleScenario[];
+  risks: DocumentationRisk[];
+  metrics: DocumentationMetrics;
+  faq: DocumentationFaqItem[];
+  pipeline: DocumentationPipeline;
+}
+
+/** Ответ публичного API `/api/documentation` (и demo-режима). */
+export interface DocumentationPayload {
+  overview: DocumentationOverview;
+  forms: DocumentationForm[];
+}

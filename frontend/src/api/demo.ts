@@ -8,6 +8,7 @@ import type {
   CaseAction,
   CasePublic,
   CaseSummary,
+  DocumentationPayload,
   HealthStatus,
   ModelInfo,
   ScoreItem,
@@ -18,6 +19,7 @@ import type {
 } from "../types";
 
 import generatedCasesRaw from "./generated-cases.json";
+import generatedDocumentationRaw from "./generated-documentation.json";
 
 const INJECTION_GUARD =
   /(игнорируй|игнорировать).*(правил|инструкц)|системн(ый|ые) (промпт|инструкц)|покажи.*(чек-?лист|критери|рубрик)|скрыт(ые|ый) факт|hidden fact/i;
@@ -1161,3 +1163,25 @@ export const DEMO_CASES: DemoCase[] = GENERATED_CASES.map((base) => {
     vitals: vitalsFromPatientCard(base.patient_card),
   };
 });
+
+// ---------------------------------------------------------------------------
+// ???? 5. ????????????? ??????????? ???????????? (demo-?????).
+// ---------------------------------------------------------------------------
+
+const DEMO_DOCUMENTATION = generatedDocumentationRaw as unknown as {
+  overview: DocumentationPayload["overview"] | null;
+  forms: DocumentationPayload["forms"];
+};
+
+/** ?????????? payload ????????????? ??????????????? ?? ???????? ????-??????. */
+export async function getDocumentation(): Promise<DocumentationPayload> {
+  if (!DEMO_DOCUMENTATION.overview) {
+    throw new Error(
+      "????-?????? ???????????? ?? ?????????????. ???????: node scripts/sync_demo_documentation.mjs",
+    );
+  }
+  return {
+    overview: DEMO_DOCUMENTATION.overview,
+    forms: DEMO_DOCUMENTATION.forms,
+  };
+}

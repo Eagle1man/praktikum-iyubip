@@ -1,16 +1,23 @@
-﻿import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import type { ReactElement } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { DEMO_MODE } from "../api/client";
 import type { AuthUser } from "../auth/session";
 import { APP_NAME, DISCLAIMER } from "../constants";
 import { useOnlineStatus } from "../hooks/useOnlineStatus";
-import { PageTransition, ScrollProgress } from "../motion";
+import { PageTransition } from "../motion";
 import { KeyboardShortcuts } from "./ShortcutsHelp";
 import { UserMenu } from "./UserMenu";
 import "./shell.css";
 
-/** Пункт меню навигации. Заголовок говорит назначение, чтобы не тащить дубликацию. */
+/**
+ * Оболочка рабочего пространства (UI v2 «Клиническая бумага»).
+ *
+ * Светлая горизонтальная шапка вместо тёмной боковой рейки: бренд, разделы,
+ * статус локального контура и пользователь. Мобильная навигация — выдвижной
+ * drawer с прежней focus-ловушкой, Escape и возвратом фокуса.
+ */
+
 interface NavItem {
   to: string;
   label: string;
@@ -18,17 +25,11 @@ interface NavItem {
   icon: (props: IconProps) => JSX.Element;
 }
 
-interface NavGroup {
-  id: string;
-  label: string;
-  items: NavItem[];
-}
-
 interface IconProps {
   className?: string;
 }
 
-/** Векторные иконки для inline SVG-иконок: общий стиль, 20x20, stroke по currentColor. */
+/** Векторные иконки (20×20, stroke по currentColor) — без внешних библиотек. */
 const iconBase = {
   width: 20,
   height: 20,
@@ -42,7 +43,6 @@ const iconBase = {
   focusable: "false" as const,
 };
 
-/* Иконки нарисованы вручную (простая геометрия), чтобы не подключать зависимости. */
 function IconHome({ className }: IconProps): ReactElement {
   return (
     <svg {...iconBase} className={className}>
@@ -56,10 +56,10 @@ function IconHome({ className }: IconProps): ReactElement {
 function IconCases({ className }: IconProps): ReactElement {
   return (
     <svg {...iconBase} className={className}>
-      <rect x="3" y="4" width="7" height="7" rx="0.8" />
-      <rect x="14" y="4" width="7" height="7" rx="0.8" />
-      <rect x="3" y="14" width="7" height="6" rx="0.8" />
-      <rect x="14" y="14" width="7" height="6" rx="0.8" />
+      <rect x="3" y="4" width="7" height="7" rx="1" />
+      <rect x="14" y="4" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="6" rx="1" />
+      <rect x="14" y="14" width="7" height="6" rx="1" />
     </svg>
   );
 }
@@ -125,16 +125,6 @@ function IconClose({ className }: IconProps): ReactElement {
   );
 }
 
-function IconShield({ className }: IconProps): ReactElement {
-  return (
-    <svg {...iconBase} className={className} width={18} height={18}>
-      <path d="M12 3 19 6v5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3Z" />
-      <path d="M9 12.2 11 14l4-4.5" />
-    </svg>
-  );
-}
-
-/** Иконка подсказки по горячим клавишам. Текстовый символ читается скринридером через aria-label кнопки. */
 function IconHelp({ className }: IconProps): ReactElement {
   return (
     <svg {...iconBase} className={className}>
@@ -145,47 +135,30 @@ function IconHelp({ className }: IconProps): ReactElement {
   );
 }
 
-const NAV_GROUPS: NavGroup[] = [
-  {
-    id: "learning",
-    label: "Обучение",
-    items: [
-      { to: "/", label: "Главная", end: true, icon: IconHome },
-      { to: "/cases", label: "Кейсы", end: false, icon: IconCases },
-      { to: "/explain", label: "Атлас", end: false, icon: IconAtlas },
-    ],
-  },
-  {
-    id: "tools",
-    label: "Инструменты",
-    items: [
-      { to: "/models", label: "Модели", end: false, icon: IconModels },
-      { to: "/vision", label: "Визуализация", end: false, icon: IconVision },
-      { to: "/compare", label: "Сравнение", end: false, icon: IconCompare },
-    ],
-  },
-];
-
-/** Контекстный заголовок верхней полосы по текущему маршруту. */
-function getSectionLabel(pathname: string): string {
-  if (pathname === "/") return "Рабочее пространство";
-  if (pathname === "/cases" || pathname === "/cases/" || pathname === "/app" || pathname === "/app/") return "Кейсы";
-  if (pathname.startsWith("/cases/")) return "Учебный кейс";
-  if (pathname.startsWith("/sessions/") && pathname.endsWith("/debrief")) return "Разбор";
-  if (pathname.startsWith("/sessions/")) return "Сессия";
-  if (pathname === "/models" || pathname.startsWith("/models/")) return "Модели";
-  if (pathname === "/explain" || pathname === "/explain/") return "Атлас";
-  if (pathname.startsWith("/explain/")) return "Атлас";
-  if (pathname === "/vision" || pathname.startsWith("/vision/")) return "Визуализация";
-  if (pathname === "/compare" || pathname.startsWith("/compare/")) return "Сравнение";
-  if (pathname === "/for-hospitals" || pathname.startsWith("/for-hospitals/")) return "Для организаций";
-  return "Рабочее пространство";
+function IconDocumentation({ className }: IconProps): ReactElement {
+  return (
+    <svg {...iconBase} className={className}>
+      <path d="M7 3.75h7L19.25 9v9.25a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-12.5a2 2 0 0 1 2-2Z" />
+      <path d="M14 3.75V9h5.25" />
+      <path d="M8.5 13h7" />
+      <path d="M8.5 16.5h5" />
+    </svg>
+  );
 }
 
-const FOR_ORGS_LABEL = "\u0414\u043b\u044f \u043e\u0440\u0433\u0430\u043d\u0438\u0437\u0430\u0446\u0438\u0439";
+const NAV_ITEMS: NavItem[] = [
+  { to: "/", label: "Главная", end: true, icon: IconHome },
+  { to: "/cases", label: "Кейсы", end: false, icon: IconCases },
+  { to: "/explain", label: "Атлас", end: false, icon: IconAtlas },
+  { to: "/models", label: "Модели", end: false, icon: IconModels },
+  { to: "/vision", label: "Визуализация", end: false, icon: IconVision },
+  { to: "/compare", label: "Сравнение", end: false, icon: IconCompare },
+  { to: "/documentation", label: "Документация", end: false, icon: IconDocumentation },
+];
 
+/** В шапке «Главная» не дублируется: на неё ведёт бренд. */
+const HEADER_ITEMS = NAV_ITEMS.filter((item) => item.to !== "/");
 
-/** Селектор фокуса: элемент для поиска-первого focus trap внутри drawer. */
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -201,12 +174,10 @@ export default function Layout({ user, authReady, onLogout }: LayoutProps): Reac
   const [menuOpen, setMenuOpen] = useState<boolean>(false);
   const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
 
-  // Ссылки нужны для возврата фокуса на кнопку меню и для trap внутри drawer.
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const wasOpenRef = useRef<boolean>(false);
-
   const drawerTitleId = useId();
 
   const closeMenu = useCallback((): void => {
@@ -219,7 +190,6 @@ export default function Layout({ user, authReady, onLogout }: LayoutProps): Reac
 
   const handleShortcutsOpenChange = useCallback((next: boolean): void => {
     setShortcutsOpen(next);
-    // При открытии подсказки закрываем мобильное меню, чтобы не было двух оверлеев и конфликта Esc.
     if (next) {
       setMenuOpen(false);
     }
@@ -235,7 +205,7 @@ export default function Layout({ user, authReady, onLogout }: LayoutProps): Reac
     setShortcutsOpen(false);
   }, [location.key]);
 
-  // Возврат фокуса на кнопку открытия после закрытия меню.
+  // Возврат фокуса на кнопку меню после закрытия drawer.
   useEffect(() => {
     if (wasOpenRef.current && !menuOpen) {
       menuButtonRef.current?.focus();
@@ -243,13 +213,13 @@ export default function Layout({ user, authReady, onLogout }: LayoutProps): Reac
     wasOpenRef.current = menuOpen;
   }, [menuOpen]);
 
-  // При открытии переносим фокус внутрь drawer (на кнопку закрытия — предсказуемо).
+  // При открытии переносим фокус на кнопку закрытия — предсказуемое начало ловушки.
   useEffect(() => {
     if (!menuOpen) return;
     closeButtonRef.current?.focus();
   }, [menuOpen]);
 
-  // Блокируем прокрутку body, чтобы фон не скроллился под открытым drawer.
+  // Блокируем прокрутку страницы под открытым drawer.
   useEffect(() => {
     if (!menuOpen) return;
     const previousOverflow = document.body.style.overflow;
@@ -259,7 +229,7 @@ export default function Layout({ user, authReady, onLogout }: LayoutProps): Reac
     };
   }, [menuOpen]);
 
-  // Закрытие по Escape + простой focus trap (Tab/Shift+Tab цикл внутри drawer).
+  // Escape закрывает drawer; Tab/Shift+Tab циклически ходят по фокусируемым элементам.
   useEffect(() => {
     if (!menuOpen) return;
 
@@ -277,7 +247,7 @@ export default function Layout({ user, authReady, onLogout }: LayoutProps): Reac
 
       const focusable = Array.from(
         container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
-      ).filter((el) => !el.hasAttribute("disabled") && el.tabIndex !== -1);
+      ).filter((element) => !element.hasAttribute("disabled") && element.tabIndex !== -1);
 
       if (focusable.length === 0) {
         event.preventDefault();
@@ -313,124 +283,114 @@ export default function Layout({ user, authReady, onLogout }: LayoutProps): Reac
 
       <KeyboardShortcuts open={shortcutsOpen} onOpenChange={handleShortcutsOpenChange} />
 
-      {/* Левая панель: постоянная навигация для десктопа. */}
-      <aside className="shell-rail" aria-label="Основная панель">
-        <BrandHome />
+      <header className="app-header">
+        <div className="app-header__inner">
+          <BrandHome />
 
-                <nav className="shell-nav" aria-label="Основная навигация">
-          {NAV_GROUPS.map((group) => (
-            <div key={group.id} className="shell-nav__group">
-              <p className="shell-nav__group-label">{group.label}</p>
-              {group.items.map((item) => (
-                <RailNavLink key={item.to} item={item} />
-              ))}
-            </div>
-          ))}
-        </nav>
+          <nav className="app-nav" aria-label="Основная навигация">
+            {HEADER_ITEMS.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                className={({ isActive }) => `app-nav__link${isActive ? " is-active" : ""}`}
+              >
+                {item.label}
+              </NavLink>
+            ))}
+          </nav>
 
-        <div className="shell-rail__foot">
-          <Link className="shell-rail__org-link" to="/for-hospitals">
-            {FOR_ORGS_LABEL}
-          </Link>
-          <button
-            type="button"
-            className="shell-shortcuts-btn"
-            aria-label="Горячие клавиши"
-            aria-haspopup="dialog"
-            aria-expanded={shortcutsOpen}
-            title="Горячие клавиши (?)"
-            onClick={openShortcuts}
-          >
-            <IconHelp className="shell-shortcuts-btn__icon" />
-            <span className="shell-shortcuts-btn__label">Клавиши</span>
-            <span className="shell-shortcuts-btn__hint" aria-hidden="true">?</span>
-          </button>
-          <ModeBadge />
-          <NetworkStatus online={online} />
-          <p className="shell-version">v0.1 - Campus</p>
-        </div>
-      </aside>
-
-      <div className="shell-main-wrap">
-        {/* Мобильная верхняя панель: логотип + кнопка меню. */}
-        <div className="shell-mobile-bar">
-          <Link to="/" className="shell-mobile-brand" aria-label={`${APP_NAME} - на главную`}>
-            <span className="shell-mobile-brand__mark" aria-hidden="true">
-              ПУ
-            </span>
-            <span className="shell-mobile-brand__name">{APP_NAME}</span>
-          </Link>
-
-          <button
-            ref={menuButtonRef}
-            type="button"
-            className="shell-menu-btn"
-            aria-label={menuOpen ? "Закрыть меню" : "Открыть меню"}
-            aria-expanded={menuOpen}
-            aria-controls="shell-mobile-drawer"
-            onClick={openMenu}
-          >
-            <IconMenu className="shell-menu-btn__icon" />
-          </button>
-        </div>
-
-        {/* Верхняя контекстная полоса: только контекст, чтобы не конкурировать с контентом. */}
-        <div className="shell-topbar" aria-label="Контекст страницы">
-          <div className="shell-topbar__context">
-            <p className="shell-topbar__section">{getSectionLabel(location.pathname)}</p>
-            <p className="shell-topbar__sub">CAMPUS / Локальный контур</p>
-          </div>
-          <div className="shell-topbar__right">
+          <div className="app-header__tools">
+            <ModeBadge />
+            <button
+              type="button"
+              className="app-tool-btn"
+              aria-label="Горячие клавиши"
+              aria-haspopup="dialog"
+              aria-expanded={shortcutsOpen}
+              title="Горячие клавиши (?)"
+              onClick={openShortcuts}
+            >
+              <IconHelp className="app-tool-btn__icon" />
+              <span className="app-tool-btn__label">Клавиши</span>
+            </button>
             <UserMenu user={user} authReady={authReady} onLogout={onLogout} />
-            <ScrollProgress />
+            <button
+              ref={menuButtonRef}
+              type="button"
+              className="app-menu-btn"
+              aria-label={menuOpen ? "Закрыть меню" : "Открыть меню"}
+              aria-expanded={menuOpen}
+              aria-controls="shell-mobile-drawer"
+              onClick={openMenu}
+            >
+              <IconMenu className="app-menu-btn__icon" />
+            </button>
           </div>
         </div>
+      </header>
 
-        <div className="shell-banners">
-          {!online && (
-            <div className="offline-banner" role="status" aria-live="polite">
-              <strong>Нет сети.</strong>{" "}
-              {DEMO_MODE
-                ? "Демо-режим работает без интернета: ответы берутся из локальных данных."
-                : "Проверь соединение, пока нет доступа к сети."}
-            </div>
-          )}
-
-          <div className="global-warning global-warning--calm" role="note">
-            <span className="global-warning__icon" aria-hidden="true">
-              <IconShield />
-            </span>
-            <p>
-              <strong>Учебная симуляция.</strong> Не является медицинской помощью. Не ставит
-              диагноз и не назначает лечение. Решения принимает человек.
-            </p>
-          </div>
+      <div className="app-utility">
+        <div className="app-utility__inner">
+          <p className="app-utility__context mono">
+            CAMPUS <span aria-hidden="true">·</span> локальный контур
+          </p>
+          <NetworkStatus online={online} />
         </div>
+      </div>
 
-        <main id="main-content" className="shell-content" tabIndex={-1}>
+      <div className="app-notice" role="note">
+        <div className="app-notice__inner">
+          <span className="app-notice__dot" aria-hidden="true" />
+          <p>
+            <strong>Учебная симуляция.</strong> Не является медицинской помощью. Не ставит
+            диагноз и не назначает лечение. Решение принимает человек.
+          </p>
+        </div>
+      </div>
+
+      {!online && (
+        <div className="app-banners">
+          <p className="offline-banner" role="status" aria-live="polite">
+            <strong>Нет сети.</strong>{" "}
+            {DEMO_MODE
+              ? "Демо-режим работает без интернета: ответы берутся из локальных данных."
+              : "Проверьте соединение — доступ к сети сейчас отсутствует."}
+          </p>
+        </div>
+      )}
+
+      <main id="main-content" className="app-main" tabIndex={-1}>
+        <div className="app-main__inner">
           <PageTransition>
             <Outlet />
           </PageTransition>
-        </main>
+        </div>
+      </main>
 
-        <footer className="shell-footer">
-          <p>
-            {APP_NAME} - учебный симулятор клинических решений для отработки
-            медицинских сценариев.
-          </p>
-          <p className="shell-footer__disclaimer">{DISCLAIMER}</p>
-          <nav className="shell-footer__links" aria-label="Ссылки в подвале">
-            <Link className="shell-footer__link" to="/models">
+      <footer className="app-footer">
+        <div className="app-footer__inner">
+          <div className="app-footer__brand">
+            <span className="app-footer__mark" aria-hidden="true">
+              ПУ
+            </span>
+            <div className="app-footer__about">
+              <p className="app-footer__name">{APP_NAME}</p>
+              <p className="app-footer__note">{DISCLAIMER}</p>
+            </div>
+          </div>
+          <nav className="app-footer__links" aria-label="Ссылки в подвале">
+            <Link className="app-footer__link" to="/models">
               Модели
             </Link>
-                        <Link className="shell-footer__link" to="/compare">
+            <Link className="app-footer__link" to="/compare">
               Сравнение
             </Link>
-            <Link className="shell-footer__link" to="/for-hospitals">
-              {FOR_ORGS_LABEL}
+            <Link className="app-footer__link" to="/for-hospitals">
+              Для организаций
             </Link>
             <a
-              className="shell-footer__link"
+              className="app-footer__link"
               href="https://github.com/Eagle1man/praktikum-iyubip"
               target="_blank"
               rel="noopener noreferrer"
@@ -438,121 +398,110 @@ export default function Layout({ user, authReady, onLogout }: LayoutProps): Reac
               GitHub
             </a>
           </nav>
-        </footer>
-      </div>
+        </div>
+      </footer>
 
-      {/* Оверлей drawer: клик по панели закрывает меню. */}
       <div
-        className={`shell-drawer-overlay${menuOpen ? " is-open" : ""}`}
+        className={`app-drawer-overlay${menuOpen ? " is-open" : ""}`}
         aria-hidden="true"
         onClick={closeMenu}
       />
 
-      {/* Мобильный drawer: навигация и выходящие панели. */}
       <aside
         id="shell-mobile-drawer"
         ref={drawerRef}
-        className={`shell-drawer${menuOpen ? " is-open" : ""}`}
+        className={`app-drawer${menuOpen ? " is-open" : ""}`}
         aria-label="Мобильное меню"
         aria-hidden={!menuOpen}
         aria-labelledby={drawerTitleId}
       >
-        <div className="shell-drawer__head">
-          <p className="shell-drawer__title" id={drawerTitleId}>
+        <div className="app-drawer__head">
+          <p className="app-drawer__title" id={drawerTitleId}>
             Навигация
           </p>
           <button
             ref={closeButtonRef}
             type="button"
-            className="shell-menu-btn"
+            className="app-menu-btn app-menu-btn--close"
             aria-label="Закрыть меню"
             onClick={closeMenu}
           >
-            <IconClose className="shell-menu-btn__icon" />
+            <IconClose className="app-menu-btn__icon" />
           </button>
         </div>
 
-        <nav className="shell-nav" aria-label="Основная навигация">
-          {NAV_GROUPS.map((group) => (
-            <div key={group.id} className="shell-nav__group">
-              <p className="shell-nav__group-label">{group.label}</p>
-              {group.items.map((item) => (
-                <RailNavLink key={item.to} item={item} onNavigate={closeMenu} />
-              ))}
-            </div>
-          ))}
+        <nav className="app-drawer__nav" aria-label="Мобильная навигация">
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.end}
+                onClick={closeMenu}
+                className={({ isActive }) =>
+                  `app-drawer__link${isActive ? " is-active" : ""}`
+                }
+              >
+                <Icon className="app-drawer__icon" />
+                <span>{item.label}</span>
+              </NavLink>
+            );
+          })}
         </nav>
 
-        <div className="shell-drawer__foot">
-          <Link className="shell-rail__org-link" to="/for-hospitals" onClick={closeMenu}>
-            {FOR_ORGS_LABEL}
+        <div className="app-drawer__foot">
+          <Link className="app-drawer__org-link" to="/for-hospitals" onClick={closeMenu}>
+            Для организаций <span aria-hidden="true">→</span>
           </Link>
           <button
             type="button"
-            className="shell-shortcuts-btn"
+            className="app-tool-btn app-tool-btn--drawer"
             aria-label="Горячие клавиши"
             aria-haspopup="dialog"
             aria-expanded={shortcutsOpen}
-            title="Горячие клавиши (?)"
             onClick={openShortcuts}
           >
-            <IconHelp className="shell-shortcuts-btn__icon" />
-            <span className="shell-shortcuts-btn__label">Клавиши</span>
-            <span className="shell-shortcuts-btn__hint" aria-hidden="true">?</span>
+            <IconHelp className="app-tool-btn__icon" />
+            <span>Горячие клавиши</span>
           </button>
-          <ModeBadge />
-          <NetworkStatus online={online} />
-          <p className="shell-version">v0.1 - Campus</p>
+          <div className="app-drawer__status">
+            <ModeBadge />
+            <NetworkStatus online={online} />
+          </div>
+          <p className="app-drawer__disclaimer">{DISCLAIMER}</p>
         </div>
       </aside>
     </div>
   );
 }
 
-/** Логотип/маркер в панели. Отдельный компонент, чтобы не дублировать разметку. */
+/** Бренд-ссылка на публичную главную. */
 function BrandHome(): ReactElement {
   return (
-    <Link to="/" className="shell-brand" aria-label={`${APP_NAME} - на главную`}>
-      <span className="shell-brand__mark" aria-hidden="true">
+    <Link to="/" className="app-brand" aria-label={`${APP_NAME} — на главную`}>
+      <span className="app-brand__mark" aria-hidden="true">
         ПУ
       </span>
-      <span className="shell-brand__text">
-        <span className="shell-brand__name">{APP_NAME}</span>
-        <span className="shell-brand__sub">медицинский колледж ИЮБиП</span>
+      <span className="app-brand__text">
+        <span className="app-brand__name">{APP_NAME}</span>
+        <span className="app-brand__sub">медицинский колледж ИУБиП</span>
       </span>
     </Link>
   );
 }
 
-interface RailNavLinkProps {
-  item: NavItem;
-  onNavigate?: () => void;
-}
-
-/** Пункт навигации. `end` нужен для главной, чтобы она не была активна на всех маршрутах. */
-function RailNavLink({ item, onNavigate }: RailNavLinkProps): ReactElement {
-  const Icon = item.icon;
-  return (
-    <NavLink
-      to={item.to}
-      end={item.end}
-      className={({ isActive }) =>
-        `shell-nav__link${isActive ? " is-active" : ""}`
-      }
-      onClick={onNavigate}
-    >
-      <Icon className="shell-nav__icon" />
-      <span className="shell-nav__label">{item.label}</span>
-    </NavLink>
-  );
-}
-
-/** Значок режима работы: DEMO (локальные данные) или API (живой backend). */
+/** Индикатор режима: DEMO (локальные данные) или API (живой backend). */
 function ModeBadge(): ReactElement {
   const label = DEMO_MODE ? "DEMO" : "API";
-  const modeClass = DEMO_MODE ? "is-demo" : "is-api";
   return (
-    <span className={`shell-mode ${modeClass}`} title={DEMO_MODE ? "Работает на локальных данных" : "Работает через API"}>
+    <span
+      className={`app-mode ${DEMO_MODE ? "is-demo" : "is-api"}`}
+      title={
+        DEMO_MODE ? "Работает на локальных демо-данных" : "Работает через локальный API"
+      }
+    >
+      <span className="app-mode__dot" aria-hidden="true" />
       {label}
     </span>
   );
@@ -562,14 +511,15 @@ interface NetworkStatusProps {
   online: boolean;
 }
 
-/** Индикатор сети. Цвет точечный, чтобы уточнять в тексте. */
+/** Индикатор сети: цветная точка + короткая подпись. */
 function NetworkStatus({ online }: NetworkStatusProps): ReactElement {
   return (
-    <p className="shell-net" aria-label={online ? "Сеть: доступна" : "Сеть: нет подключения"}>
-      <span className={`shell-net__dot${online ? "" : " is-offline"}`} aria-hidden="true" />
+    <p
+      className={`app-net${online ? "" : " is-offline"}`}
+      aria-label={online ? "Сеть: доступна" : "Сеть: нет подключения"}
+    >
+      <span className="app-net__dot" aria-hidden="true" />
       <span>{online ? "Онлайн" : "Нет сети"}</span>
     </p>
   );
 }
-
-
