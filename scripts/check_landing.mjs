@@ -262,7 +262,7 @@ async function main() {
     {
       route: "/models",
       checks: [
-        { name: "has shell-rail", pattern: "shell-rail" },
+        { name: "has app-header", pattern: "app-header" },
         { name: "has search input", pattern: /type="search"|aria-label="[^"]*\u041f\u043e\u0438\u0441\u043a/i },
         { name: "has models content (card or registry text)", pattern: /model-card|\u0420\u0435\u0435\u0441\u0442\u0440\s+\u043c\u043e\u0434\u0435\u043b\u0435\u0439|\u041b\u043e\u043a\u0430\u043b\u044c\u043d\u044b\u0435\s+\u043c\u043e\u0434\u0435\u043b\u0438|models-grid/i },
         { name: "no load error", pattern: /\u041d\u0435\s+\u0443\u0434\u0430\u043b\u043e\u0441\u044c\s+\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c\s+\u0440\u0435\u0435\u0441\u0442\u0440|models-error__message/i, present: false },
@@ -271,7 +271,7 @@ async function main() {
     {
       route: "/cases",
       checks: [
-        { name: "has shell-rail", pattern: "shell-rail" },
+        { name: "has app-header", pattern: "app-header" },
         { name: "has \u0423\u0447\u0435\u0431\u043d\u044b\u0439 \u043c\u0430\u0440\u0448\u0440\u0443\u0442", pattern: "\u0423\u0447\u0435\u0431\u043d\u044b\u0439 \u043c\u0430\u0440\u0448\u0440\u0443\u0442" },
         { name: "has case cards", pattern: /case-card|cases-grid__item|cases-list__item/i },
         { name: "no error", pattern: /\u041d\u0435\s+\u0443\u0434\u0430\u043b\u043e\u0441\u044c\s+\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c\s+\u043a\u0435\u0439\u0441\u044b|cases-callout--danger/i, present: false },
@@ -289,7 +289,7 @@ async function main() {
       route: "/explain",
       optional: true,
       checks: [
-        { name: "has shell-rail", pattern: "shell-rail" },
+        { name: "has app-header", pattern: "app-header" },
       ],
     },
   ];
@@ -322,7 +322,7 @@ async function main() {
       continue;
     }
     // Sanity: detect if we got an obvious Vite/404 error page
-    const isViteNotFound = /404\s*Not\s*Found/i.test(dom) && !/mkt-surface|shell-rail|case-card|login-form/i.test(dom);
+    const isViteNotFound = /404\s*Not\s*Found/i.test(dom) && !/mkt-surface|app-header|case-card|login-form/i.test(dom);
     if (isViteNotFound) {
       record(results, `${r.route} :: not-a-404-page`, false, "DOM looks like a 404/not-found page");
     }

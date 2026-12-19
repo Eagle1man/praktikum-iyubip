@@ -178,6 +178,7 @@ scripts/    install / start / health (Windows PowerShell)
 
 - [docs/TOOLING_REA_WEB.md](docs/TOOLING_REA_WEB.md) — dev-only инструменты REA-Web (реверс-инжиниринг публичных референсов, политика использования, установка).
 - [docs/LAYER4_LANDING_SAAS.md](docs/LAYER4_LANDING_SAAS.md) — слой 4: лендинг, публичные страницы и SaaS-оболочка (референсы, решения, чек-лист).
+- [docs/UI_V2.md](docs/UI_V2.md) — UI v2 «Клиническая бумага»: редизайн рабочей платформы, карта страниц, проверки и ограничения.
 
 ## Инфраструктура
 

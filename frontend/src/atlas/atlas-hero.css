@@ -8,13 +8,15 @@
   position: relative;
   overflow: hidden;
   border: 1px solid var(--line-1);
-  background-color: var(--surface-1);
-  /* Координатная сетка — главный визуальный мотив «чертёжного листа». */
+  border-radius: var(--r-3);
+  box-shadow: var(--shadow-1);
+  background-color: var(--surface-2);
+  /* Тихая «бумажная» подложка с едва заметной сеткой — дань чертёжному мотиву. */
   background-image:
     linear-gradient(var(--grid) 1px, transparent 1px),
     linear-gradient(90deg, var(--grid) 1px, transparent 1px),
-    linear-gradient(180deg, var(--primary-soft), transparent 45%);
-  background-size: 24px 24px, 24px 24px, auto, auto;
+    linear-gradient(180deg, rgba(15, 98, 88, 0.055), transparent 55%);
+  background-size: 28px 28px, 28px 28px, auto, auto;
   background-position: -1px -1px, -1px -1px, 0 0;
 }
 
@@ -88,11 +90,11 @@
 
 .atlas-hero__title {
   margin: 0;
-  font-family: var(--font-sans);
-  font-size: var(--fs-4xl);
-  font-weight: 600;
-  line-height: var(--lh-tight);
-  letter-spacing: var(--ls-tight);
+  font-family: var(--font-display);
+  font-size: clamp(38px, 4.8vw, 56px);
+  font-weight: 500;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
   color: var(--ink-1);
   max-width: 16ch;
 }
@@ -164,7 +166,9 @@
   margin: 0;
   padding: 0;
   border: 1px solid var(--line-1);
-  background-color: var(--bg-1);
+  border-radius: var(--r-2);
+  background-color: var(--surface-1);
+  overflow: hidden;
 }
 
 .atlas-hero__metric {

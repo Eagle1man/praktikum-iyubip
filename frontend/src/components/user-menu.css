@@ -1,32 +1,35 @@
-﻿.user-menu {
+﻿/* Меню пользователя в светлой шапке (UI v2). */
+
+.user-menu {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-3);
-  max-width: 240px;
+  gap: 10px;
+  max-width: 260px;
   min-width: 0;
   position: relative;
 }
 
 .user-menu--placeholder {
-  width: 180px;
-  height: 32px;
+  width: 120px;
+  height: 34px;
   flex: 0 0 auto;
 }
 
 .user-menu__identity {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
+  align-items: flex-end;
   min-width: 0;
   gap: 2px;
+  text-align: right;
 }
 
 .user-menu__name {
   font-size: var(--fs-sm);
   line-height: 1.2;
   color: var(--ink-1);
-  font-weight: 500;
-  max-width: 160px;
+  font-weight: 600;
+  max-width: 150px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -43,33 +46,38 @@
 .user-menu__logout {
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-2);
+  gap: 6px;
   flex: 0 0 auto;
-  min-height: 32px;
-  padding: 0 var(--sp-3);
+  min-height: 36px;
+  padding: 0 12px;
   border: 1px solid var(--line-2);
-  border-radius: var(--r-1);
-  background: transparent;
+  border-radius: var(--r-2);
+  background: var(--surface-2);
   color: var(--ink-2);
   font-size: var(--fs-xs);
+  font-weight: 550;
   line-height: 1;
   cursor: pointer;
   white-space: nowrap;
+  transition:
+    background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out);
 }
 
 .user-menu__logout:hover {
   color: var(--ink-1);
   border-color: var(--line-3);
-  background: var(--surface-2);
+  background: var(--surface-3);
 }
 
 .user-menu__logout:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .user-menu__logout:disabled {
-  opacity: 0.6;
+  opacity: 0.55;
   cursor: default;
 }
 
@@ -79,42 +87,49 @@
 
 .user-menu__error {
   position: absolute;
-  top: calc(100% + var(--sp-2));
+  top: calc(100% + 8px);
   right: 0;
   margin: 0;
-  padding: var(--sp-2) var(--sp-3);
+  padding: 8px 12px;
   max-width: 240px;
   font-size: var(--fs-2xs);
-  line-height: 1.35;
-  color: var(--danger);
-  background: var(--surface-1);
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-1);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
-  z-index: 2;
+  line-height: 1.4;
+  color: var(--danger-strong);
+  background: var(--surface-2);
+  border: 1px solid rgba(178, 58, 50, 0.24);
+  border-radius: var(--r-2);
+  box-shadow: var(--shadow-1);
+  z-index: 60;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 900px) {
   .user-menu {
     max-width: 180px;
-    gap: var(--sp-2);
+    gap: 6px;
   }
 
-  .user-menu__name {
-    max-width: 120px;
-  }
-
-  .user-menu__role {
+  .user-menu__identity {
     display: none;
   }
 
   .user-menu__logout {
-    padding: 0 var(--sp-2);
-    min-width: 32px;
+    width: 38px;
+    min-height: 38px;
+    padding: 0;
     justify-content: center;
   }
 
   .user-menu__logout-text {
     display: none;
+  }
+
+  .user-menu--placeholder {
+    width: 38px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-menu__logout {
+    transition: none;
   }
 }
