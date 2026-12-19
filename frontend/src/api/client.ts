@@ -5,6 +5,7 @@
 import type {
   CasePublic,
   CaseSummary,
+  DocumentationPayload,
   HealthStatus,
   ModelInfo,
   ScoreReport,
@@ -271,4 +272,9 @@ export async function analyzeImage(
     method: "POST",
     body: form,
   });
+}
+
+export async function getDocumentation(): Promise<DocumentationPayload> {
+  if (DEMO_MODE) return demo.getDocumentation();
+  return request<DocumentationPayload>("/documentation");
 }
