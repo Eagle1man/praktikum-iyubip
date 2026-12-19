@@ -89,14 +89,50 @@ function chromeVersion(chromePath) {
   return `(version unavailable: ${r.error ? r.error.message : `exit ${r.status}`})`;
 }
 
-function runChromeDumpDom(chromePath, url, timeoutMs = 60000) {
+// Таймауты Chrome: dump-dom/скриншоты могут тормозить под параллельной нагрузкой,
+// поэтому даём запас (90s) и один ретрай на transient-сбой. virtual-time-budget
+// оставляем достаточным для рендера JS-страниц.
+const CHROME_DUMP_TIMEOUT_MS = 90000;
+const CHROME_SHOT_TIMEOUT_MS = 90000;
+const CHROME_VIRTUAL_TIME_BUDGET_MS = 20000;
+const CHROME_RETRY_DELAY_MS = 2000;
+const CHROME_MAX_ATTEMPTS = 2;
+
+function sleepSync(ms) {
+  // Синхронная пауза без зависимостей (Node 20+, stdlib).
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function isRetryableChromeFailure(r) {
+  // Системные ошибки (Chrome не найден и т.п.) не ретраим — это честный FAIL.
+  const code = r.errorCode || (r.error && typeof r.error === "object" && r.error.code) || null;
+  if (code === "ENOENT") return false;
+  const msg = typeof r.error === "string"
+    ? r.error
+    : ((r.error && r.error.message) || "");
+  if (msg.includes("ETIMEDOUT")) return true;
+  if (r.signal) return true;
+  const status = r.status !== undefined ? r.status : r.exitStatus;
+  if (status !== 0) return true; // non-zero exit / null under signal-timeout
+  return false;
+}
+
+function formatChromeFailure(r) {
+  const errMsg = typeof r.error === "string"
+    ? r.error
+    : (r.error && r.error.message ? r.error.message : "");
+  const status = r.status !== undefined ? r.status : r.exitStatus;
+  return `chrome exit=${status} signal=${r.signal ?? ""} err=${errMsg || (r.stderr || "").slice(0, 200)}`;
+}
+
+function runChromeDumpDomOnce(chromePath, url, timeoutMs) {
   const args = [
     "--headless=new",
     "--disable-gpu",
     "--enable-unsafe-swiftshader",
     "--use-angle=swiftshader",
     "--hide-scrollbars",
-    "--virtual-time-budget=20000",
+    `--virtual-time-budget=${CHROME_VIRTUAL_TIME_BUDGET_MS}`,
     "--dump-dom",
     url,
   ];
@@ -111,12 +147,26 @@ function runChromeDumpDom(chromePath, url, timeoutMs = 60000) {
     status: r.status,
     signal: r.signal,
     error: r.error ? r.error.message : null,
+    errorCode: r.error && r.error.code ? r.error.code : null,
     stdout: r.stdout || "",
     stderr: r.stderr || "",
   };
 }
 
-function runChromeScreenshot(chromePath, url, outFile, windowSize, timeoutMs = 60000) {
+function runChromeDumpDom(chromePath, url, timeoutMs = CHROME_DUMP_TIMEOUT_MS) {
+  let last = null;
+  for (let attempt = 1; attempt <= CHROME_MAX_ATTEMPTS; attempt++) {
+    last = runChromeDumpDomOnce(chromePath, url, timeoutMs);
+    if (last.ok) return last;
+    const retryable = isRetryableChromeFailure(last);
+    if (!retryable || attempt === CHROME_MAX_ATTEMPTS) return last;
+    console.warn(`[WARN] dump-dom transient failure for ${url} (attempt ${attempt}/${CHROME_MAX_ATTEMPTS}): ${formatChromeFailure(last)}; retrying in ${CHROME_RETRY_DELAY_MS}ms`);
+    sleepSync(CHROME_RETRY_DELAY_MS);
+  }
+  return last;
+}
+
+function runChromeScreenshotOnce(chromePath, url, outFile, windowSize, timeoutMs) {
   fs.mkdirSync(path.dirname(outFile), { recursive: true });
   const args = [
     "--headless=new",
@@ -124,7 +174,7 @@ function runChromeScreenshot(chromePath, url, outFile, windowSize, timeoutMs = 6
     "--enable-unsafe-swiftshader",
     "--use-angle=swiftshader",
     "--hide-scrollbars",
-    "--virtual-time-budget=20000",
+    `--virtual-time-budget=${CHROME_VIRTUAL_TIME_BUDGET_MS}`,
     `--screenshot=${outFile}`,
     `--window-size=${windowSize}`,
     url,
@@ -149,11 +199,25 @@ function runChromeScreenshot(chromePath, url, outFile, windowSize, timeoutMs = 6
     exitStatus: r.status,
     signal: r.signal,
     error: r.error ? r.error.message : null,
+    errorCode: r.error && r.error.code ? r.error.code : null,
     stderr: (r.stderr || "").trim().slice(0, 500),
     file: outFile,
     exists,
     size,
   };
+}
+
+function runChromeScreenshot(chromePath, url, outFile, windowSize, timeoutMs = CHROME_SHOT_TIMEOUT_MS) {
+  let last = null;
+  for (let attempt = 1; attempt <= CHROME_MAX_ATTEMPTS; attempt++) {
+    last = runChromeScreenshotOnce(chromePath, url, outFile, windowSize, timeoutMs);
+    if (last.ok) return last;
+    const retryable = isRetryableChromeFailure({ status: last.exitStatus, signal: last.signal, error: last.error ? { message: last.error, code: last.errorCode } : null });
+    if (!retryable || attempt === CHROME_MAX_ATTEMPTS) return last;
+    console.warn(`[WARN] screenshot transient failure for ${url} -> ${outFile} (attempt ${attempt}/${CHROME_MAX_ATTEMPTS}): exit=${last.exitStatus} signal=${last.signal ?? ""} err=${last.error ?? ""}; retrying in ${CHROME_RETRY_DELAY_MS}ms`);
+    sleepSync(CHROME_RETRY_DELAY_MS);
+  }
+  return last;
 }
 
 async function fetchStatus(url, timeoutMs = 15000) {
