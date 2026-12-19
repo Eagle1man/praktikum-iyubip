@@ -61,7 +61,7 @@
 
 ### Матрица доступа по эндпоинтам (реализовано в P1)
 
-Публичные (без входа): `GET /api/health`, `GET /api/models`, `POST /api/auth/login`.
+Публичные (без входа): `GET /api/health`, `GET /api/models`, `GET /api/documentation`, `POST /api/auth/login`.
 
 Все остальные эндпоинты требуют аутентифицированной сессии:
 
@@ -69,6 +69,7 @@
 |---|---|---|
 | `GET /api/health` | нет | публичный |
 | `GET /api/models` | нет | публичный (каталог моделей) |
+| `GET /api/documentation` | нет | публичный (учебный контент Слоя 5, без auth/CSRF) |
 | `POST /api/auth/login` | нет | публичный; rate limit — не входит в P1 |
 | `POST /api/auth/logout` | да | только своя auth-сессия |
 | `GET /api/auth/me` | да | только свой профиль |
@@ -83,7 +84,7 @@
 
 Примечание: `POST /api/auth/logout`, `POST /api/sessions/*/message|action|debrief` и другие state-changing вызовы требуют заголовок `X-CSRF-Token` (кроме `/api/auth/login`).
 
-## Сводка эндпоинтов (10)
+## Сводка эндпоинтов (11)
 
 | Метод | Путь | Тег | Назначение | Response model (код) | Доступ (P1, контракт) |
 |---|---|---|---|---|---|
@@ -96,6 +97,7 @@
 | POST | `/api/sessions/{session_id}/action` | sessions | Зафиксировать действие студента в сценарии | `SessionState` | auth + owner |
 | POST | `/api/sessions/{session_id}/debrief` | sessions | Завершить сессию и получить черновой разбор/оценку | `ScoreReport` | auth + owner |
 | GET | `/api/models` | models | Реестр моделей/провайдеров (каталог) | `list[ModelInfo]` | публичный |
+| GET | `/api/documentation` | documentation | Учебный контент модуля «Автоматизация медицинской документации» (Слой 5) | `DocumentationPayload` | публичный |
 | POST | `/api/vision/analyze` | vision | Предварительный VQA-ответ по учебному изображению | `VisionResult` | auth |
 ---
 
@@ -748,7 +750,150 @@ curl -s -X POST http://127.0.0.1:8000/api/vision/analyze \
 
 ---
 
-## Публичная проекция кейса
+## 6. Документация (Слой 5)
+
+### `GET /api/documentation`
+
+**Назначение:** вернуть учебный контент модуля «Автоматизация медицинской документации» (обзор + каталог форм). Эндпоинт публичный, без аутентификации и без CSRF.
+
+**Параметры запроса:** нет.
+
+**Request body:** нет.
+
+**Ответ 200:** `DocumentationPayload` (`backend/app/models/documentation.py`).
+
+| Поле | Тип | Обязательность | Описание |
+|---|---|---|---|
+| `overview` | `DocumentationOverview` | обязательно | Обзор/принципы модуля (единый объект). |
+| `forms` | array[`DocumentationForm`] | обязательно | Каталог форм. Порядок стабильный: файлы `content/documentation/forms/*.json` читаются по имени (лексикографически), порядок форм внутри каждого файла сохраняется. |
+
+Ключевые разделы `overview` (по схеме `DocumentationOverview`):
+
+| Поле | Тип / состав | Примечание |
+|---|---|---|
+| `schema_version` | `1` (literal) | Версия схемы контента. |
+| `meta` | object | `title`, `subtitle`, `disclaimer`, `source_note`, `requires_verification`. |
+| `classes` | array (3) | Классы документов `A`, `B`, `C`: `id`, `title`, `summary`, `automation`, `examples`. |
+| `layers` | array (5) | Слои контура (`n` 1..5): `n`, `title`, `summary`, `points`, `requires_verification`. |
+| `code_vs_model` | array (>= 1) | Задачи и выбор решения: `task`, `decision` (`code`/`model`/`hybrid`), `decision_label`, `reason`, `detail`. |
+| `stack` | array (>= 1) | Кандидаты стека (не подключены): `name`, `category`, `size`, `role`, `note`, `license_status`, `tier`, `connected`. |
+| `profiles` | array (3) | Профили развёртывания (`minimum`, `standard`, `extended`): `id`, `title`, `hardware`, `works`, `audience`. |
+| `priorities` | array (10) | Приоритеты документов (`rank` 1..10): `rank`, `document`, `reason`. |
+| `roadmap` | array (5) | Этапы внедрения: `stage`, `title`, `items`, `requires_verification`. |
+| `roles` | array (5) | Роли и сценарии: `id`, `role`, `points`. |
+| `risks` | array (>= 5) | Риски: `risk`, `essence`, `mitigation`. |
+| `metrics` | object | `source_claims` (>= 4, элементы `{label, value, note}`) и `recommended` (>= 5 строк) для замера «до/после». |
+| `faq` | array (>= 5) | Вопросы/ответы: `question`, `answer`. |
+| `pipeline` | object | Демонстрационный конвейер «одна запись → формы»: `label`, `note`, `record` (>= 5 элементов `{name, value}`), `forms` (5 элементов `{code, title, fields, note}`). |
+
+Поля элемента `forms[]` (`DocumentationForm`, точно по модели):
+
+| Поле | Тип | Обязательность | Ограничения/заметки |
+|---|---|---|---|
+| `id` | string | обязательно | Латиница/цифры/дефис (`^[a-z0-9-]+$`), уникален по каталогу. |
+| `code` | string | обязательно | Код/номер формы как в источнике (например `003/у`, `025-1/у`). |
+| `title` | string | обязательно | Название формы. |
+| `setting` | string (literal) | обязательно | `inpatient \| outpatient \| preventive \| children \| emergency \| primary_care \| statistics`. |
+| `document_class` | string (literal) | обязательно | `A \| B \| C`. |
+| `summary` | string | обязательно | Краткое описание назначения (1–2 предложения). |
+| `automation` | array[string] | обязательно | 1–6 непустых строк: что автоматизируется. |
+| `residual_human_work` | array[string] | обязательно | 1–6 непустых строк: что остаётся человеку (проверка/решение). |
+| `sections` | array[`DocumentationSection`] | обязательно | Может быть пустым `[]`. Элемент: `title` (string), `fields` (непустой массив `DocumentationField`). |
+| `sections[].fields[]` | object | при наличии раздела | `field`, `source`, `technique`, `human_role` — непустые строки. |
+| `requires_verification` | boolean | обязательно | Строго `true` (учебный контент не помечается как проверенный). |
+| `source_note` | string | обязательно | Пометка об источнике и необходимости проверки по первоисточнику. |
+
+**Ошибки (явные):**
+
+| Код | Условие | Тело (`detail`) |
+|---:|---|---|
+| 500 | контент не прошёл проверку (`DocumentationContentError` в загрузчике: структура/JSON/дубликат/схема) | `"Учебный контент модуля документации не прошёл проверку."` |
+
+Детали ошибки (пути/фрагменты контента) клиенту не возвращаются.
+
+**Примечания:**
+
+- Контент читается из `content/documentation/` (`principles.json` + `forms/*.json`) и валидируется Pydantic-схемами при загрузке (`backend/app/services/documentation_store.py`).
+- В demo-режиме фронтенда (`VITE_DEMO_MODE=true`) функция `getDocumentation()` не делает HTTP-запрос, а возвращает данные из локального `frontend/src/api/generated-documentation.json` (`frontend/src/api/demo.ts`, `frontend/src/api/client.ts`).
+
+**Пример ответа 200 (фрагмент, структура реальная):**
+
+```json
+{
+  "overview": {
+    "schema_version": 1,
+    "meta": {
+      "title": "Автоматизация медицинской документации",
+      "subtitle": "Учебный модуль: одна запись → много форм",
+      "disclaimer": "Учебная симуляция. Не медицинское изделие... ТРЕБУЕТ ПРОВЕРКИ.",
+      "source_note": "Составлено по входному учебному конспекту; не нормативный источник.",
+      "requires_verification": true
+    },
+    "classes": [
+      {
+        "id": "A",
+        "title": "Первичные события",
+        "summary": "...",
+        "automation": "...",
+        "examples": ["003/у"]
+      }
+    ],
+    "layers": [],
+    "code_vs_model": [],
+    "stack": [],
+    "profiles": [],
+    "priorities": [],
+    "roadmap": [],
+    "roles": [],
+    "risks": [],
+    "metrics": { "source_claims": [], "recommended": [] },
+    "faq": [],
+    "pipeline": {
+      "label": "Одна учебная запись",
+      "note": "Учебная схема. Все значения условные; ТРЕБУЕТ ПРОВЕРКИ.",
+      "record": [],
+      "forms": []
+    }
+  },
+  "forms": [
+    {
+      "id": "form-003-u",
+      "code": "003/у",
+      "title": "Медицинская карта стационарного больного",
+      "setting": "inpatient",
+      "document_class": "A",
+      "summary": "Краткое описание назначения формы (1–2 предложения).",
+      "automation": ["ASR + LLM"],
+      "residual_human_work": ["Проверка врачом", "Подпись УКЭП"],
+      "sections": [
+        {
+          "title": "Название раздела",
+          "fields": [
+            {
+              "field": "Название поля/блока",
+              "source": "Откуда берётся значение",
+              "technique": "Техника автоматизации",
+              "human_role": "Что делает человек"
+            }
+          ]
+        }
+      ],
+      "requires_verification": true,
+      "source_note": "По данным входного учебного конспекта; номер, редакцию и требования проверить по первоисточнику."
+    }
+  ]
+}
+```
+
+*Примечание:* пример сокращён; фактический ответ содержит полный `overview` (3 класса, 5 слоёв, 10 приоритетов, 5 этапов дорожной карты, 5 ролей, >= 5 рисков, метрики, FAQ, pipeline) и все формы каталога.
+
+**curl:**
+
+```bash
+curl -s http://127.0.0.1:8000/api/documentation
+```
+
+---
 
 ### Что отдаёт `CasePublic`
 
