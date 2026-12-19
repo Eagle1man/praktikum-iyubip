@@ -61,7 +61,7 @@
 
 - `npx tsc --noEmit` — 0 ошибок.
 - Demo-сборка (`VITE_DEMO_MODE=true npm run build`) и обычная сборка — успешны.
-- `node scripts/check_landing.mjs --base http://127.0.0.1:4194 --no-shots` — 44/44 OK
+- `node scripts/check_landing.mjs --base http://127.0.0.1:4194 --no-shots` — 62/62 OK (без скриншотов)
   (маркеры оболочки обновлены: `app-header` вместо удалённого `shell-rail`).
 - Скриншоты и замеры через headless Chrome (CDP): все проверенные маршруты
   (`/`, `/for-hospitals`, `/login`, `/cases`, `/cases/:id`, `/debrief`, `/models`,
@@ -76,6 +76,6 @@
   читаться менее контрастно, чем на тёмном; при желании можно вернуть тёмную сцену
   только для canvas (не для UI).
 - Полная ручная проверка tab-order и печати из браузера (PDF) — за преподавателем/QA.
-- Слой 5 («Автоматизация медицинской документации»): в коде присутствуют канонический контент (`content/documentation/SCHEMA.md`, `principles.json`, 5 файлов форм в `content/documentation/forms/`, всего 51 форма по каталогу), backend endpoint `GET /api/documentation` (публичный, читает канонический контент) с тестами, demo-проекция `frontend/src/api/generated-documentation.json` и скрипт синхронизации `scripts/sync_demo_documentation.mjs`, валидатор `scripts/validate_documentation.py`, страница `/documentation` и промо-секция лендинга. Модуль оформлен как учебная симуляция (не медицинское изделие): официальные наименования/номера/приказы/лицензии/метрики — «ТРЕБУЕТ ПРОВЕРКИ»; реальные персональные данные и клинические рекомендации в контент не входят. Решения по retention/backup (D10) и официальные контакты — за владельцем.
+- Слой 5 («Автоматизация медицинской документации»): в коде присутствуют канонический контент (`content/documentation/SCHEMA.md`, `principles.json`, 6 файлов форм в `content/documentation/forms/` включая `supplementary.json`, всего 55 форм по каталогу, A=10, B=20, C=25), backend endpoint `GET /api/documentation` (публичный, читает канонический контент) с тестами, demo-проекция `frontend/src/api/generated-documentation.json` и скрипт синхронизации `scripts/sync_demo_documentation.mjs`, валидатор `scripts/validate_documentation.py`, страница `/documentation` и промо-секция лендинга. Модуль оформлен как учебная симуляция (не медицинское изделие): официальные наименования/номера/приказы/лицензии/метрики — «ТРЕБУЕТ ПРОВЕРКИ»; реальные персональные данные и клинические рекомендации в контент не входят. Решения по retention/backup (D10) и официальные контакты — за владельцем.
 - Проверка контраста на всех состояниях (hover/disabled/печать) — выборочно по
   скриншотам; автоматический axe-прогон не подключён (нет зависимостей).
