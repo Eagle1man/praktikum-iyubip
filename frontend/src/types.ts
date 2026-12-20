@@ -345,12 +345,28 @@ export interface PipelineTemplate {
   fields: PipelineTemplateField[];
 }
 
+export interface PipelineChatQuickPrompt {
+  label: string;
+  text: string;
+}
+
+export interface PipelineChatRules {
+  assistant_title: string;
+  intro: string;
+  rules_note: string;
+  input_placeholder: string;
+  quick_prompts: PipelineChatQuickPrompt[];
+  unsupported_form_codes: string[];
+  catalog_note: string;
+}
+
 export interface PipelineRules {
   schema_version: number;
   disclaimer: string;
   limits: { max_source_chars: number; max_upload_bytes: number };
   record_fields: PipelineRecordField[];
   templates: PipelineTemplate[];
+  chat?: PipelineChatRules;
 }
 
 export type DocumentRecord = Record<string, string>;

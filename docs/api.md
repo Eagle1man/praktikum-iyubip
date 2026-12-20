@@ -925,6 +925,8 @@ curl -s http://127.0.0.1:8000/api/documentation
 
 Демо-режим (frontend, `VITE_DEMO_MODE=true`): backend не вызывается; функции `parseDocumentFile/listDocumentSets/getDocumentSet/createDocumentSet/updateDocumentSet/approveDocumentSet/exportDocumentSet` в `frontend/src/api/client.ts` переключаются на `frontend/src/api/documentDemo.ts` + `frontend/src/api/documentEngine.ts`; данные комплектов хранятся в localStorage браузера (`praktikum.documentSets.v1`); разбор поддерживает только TXT/MD/CSV/JSON; DOCX/PDF в demo недоступны (направление на режим ВМ/backend). Auth/CSRF в demo нет.
 
+Чат-ассистент рабочего стола (`frontend/src/api/chatIntake.ts`, `frontend/src/pages/DocumentationChat.tsx`) — клиентский: новых эндпоинтов API нет. Разбор сообщения выполняется локально (детерминированные правила, без сети и без LLM) в demo и в режиме ВМ; при полной записи комплект создаётся тем же `POST /api/documents/sets` (в demo — запись в `localStorage`); `source_kind` — текущий источник записи (`manual` или `upload` из загруженного файла), без принудительного сброса. Сообщения чата не отправляются на backend и не сохраняются в БД; в комплект попадают только поля записи. Тексты и быстрые запросы — блок `chat` в `content/documentation/pipeline_rules.json` (синхронизируется в `frontend/src/api/generated-pipeline-rules.json`).
+
 ### Сводка
 
 | Метод | Путь | Тело | Ответ | Назначение |

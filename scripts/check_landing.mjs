@@ -358,6 +358,10 @@ async function main() {
         { name: "has doc-callout", pattern: "doc-callout" },
         { name: "has workspace (docws)", pattern: "docws" },
         { name: "has record form", pattern: 'id="docws-record-form"' },
+        // Чат-ассистент по локальным правилам: лог, ввод, отправка, быстрые запросы.
+        { name: "has chat assistant", pattern: /(?=[\s\S]*\bdocws-chat\b)(?=[\s\S]*\bid="docws-chat-log")(?=[\s\S]*\brole="log")(?=[\s\S]*\bid="docws-chat-input")(?=[\s\S]*\bid="docws-chat-send")/ },
+        { name: "has chat quick prompts", pattern: /(?=[\s\S]*id="docws-chat-suggestions")(?=[\s\S]*Прививка \(пример\))(?=[\s\S]*Какие формы доступны\?)/ },
+        { name: "chat states local rules without cloud LLM", pattern: "детерминированным правилам, без облачных LLM" },
         // Все 4 обязательных поля записи должны присутствовать в DOM (lookahead по всему дампу).
         { name: "has record fields", pattern: /(?=[\s\S]*\bid="docws-event_date")(?=[\s\S]*\bid="docws-patient_label")(?=[\s\S]*\bid="docws-vaccine_name")(?=[\s\S]*\bid="docws-specialist")/ },
         // Поле загрузки файла: один тег input с id=docws-file и type=file (порядок атрибутов не фиксируем).
