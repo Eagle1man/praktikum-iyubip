@@ -197,3 +197,40 @@ class TeacherStudentRow(Base):
         ForeignKey("users.id", ondelete="CASCADE"),
         primary_key=True,
     )
+
+
+class DocumentSetRow(Base):
+    """Учебный комплект документов, собранный из одной записи."""
+
+    __tablename__ = "document_sets"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    owner_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False)
+    source_kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    source_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    source_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    record: Mapped[dict[str, object]] = mapped_column(JSON, nullable=False)
+    forms: Mapped[list[object]] = mapped_column(JSON, nullable=False)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    approved_by_user_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("users.id"),
+        nullable=True,
+    )
+    approved_by_name: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    approved_by_role: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    sign_comment: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+
+    __table_args__ = (
+        Index("ix_document_sets_owner_id", "owner_id"),
+        Index("ix_document_sets_created_at", "created_at"),
+    )

@@ -1,0 +1,313 @@
+{
+  "schema_version": 1,
+  "disclaimer": "Учебный контур. Не медицинское изделие. Используйте только учебные или обезличенные данные. Все сведения ТРЕБУЕТ ПРОВЕРКИ; черновик проверяет и подписывает специалист.",
+  "limits": {
+    "max_source_chars": 20000,
+    "max_upload_bytes": 1048576
+  },
+  "record_fields": [
+    {
+      "key": "event_date",
+      "label": "Дата события",
+      "type": "date",
+      "required": true,
+      "example": "2026-01-15",
+      "placeholder": "ГГГГ-ММ-ДД или ДД.ММ.ГГГГ",
+      "hint": "Дата учебной записи. Поддерживаются форматы 2026-01-15 и 15.01.2026."
+    },
+    {
+      "key": "patient_label",
+      "label": "Пациент (учебный идентификатор)",
+      "type": "text",
+      "required": true,
+      "example": "учебный пациент-01",
+      "placeholder": "Например: учебный пациент-01",
+      "hint": "Не вводите реальные ФИО, номера полисов и другие персональные данные."
+    },
+    {
+      "key": "age",
+      "label": "Возраст / дата рождения (учебно)",
+      "type": "text",
+      "required": false,
+      "example": "7 лет",
+      "placeholder": "Например: 7 лет"
+    },
+    {
+      "key": "sex",
+      "label": "Пол (учебно)",
+      "type": "select",
+      "required": false,
+      "options": ["", "женский", "мужской"],
+      "example": "женский"
+    },
+    {
+      "key": "event_type",
+      "label": "Событие",
+      "type": "select",
+      "required": true,
+      "options": ["Профилактическая прививка", "Осмотр/наблюдение"],
+      "example": "Профилактическая прививка",
+      "hint": "Комплект демонстрирует учебный маппинг записи о профилактической прививке."
+    },
+    {
+      "key": "vaccine_name",
+      "label": "Препарат / вид прививки (учебно)",
+      "type": "text",
+      "required": true,
+      "example": "Учебный препарат А",
+      "placeholder": "Учебное обозначение препарата"
+    },
+    {
+      "key": "series",
+      "label": "Серия / партия (учебно)",
+      "type": "text",
+      "required": false,
+      "example": "УЧ-001",
+      "placeholder": "Например: УЧ-001"
+    },
+    {
+      "key": "dose",
+      "label": "Доза / количество (условно, без клинической рекомендации)",
+      "type": "text",
+      "required": false,
+      "example": "учебное значение",
+      "placeholder": "Условное значение"
+    },
+    {
+      "key": "specialist",
+      "label": "Специалист / исполнитель (учебно)",
+      "type": "text",
+      "required": true,
+      "example": "медсестра прививочного кабинета",
+      "placeholder": "Например: медсестра прививочного кабинета"
+    }
+  ],
+  "templates": [
+    {
+      "id": "112-u",
+      "code": "112/у",
+      "title": "История развития ребёнка",
+      "note": "Черновик фрагмента раздела профилактических прививок/наблюдений; фактические поля, состав и реквизиты формы ТРЕБУЕТ ПРОВЕРКИ по первоисточнику.",
+      "fields": [
+        {
+          "key": "event_date",
+          "label": "Дата события (вакцинация/осмотр)",
+          "source": "event_date",
+          "transform": "date_ru",
+          "required": true
+        },
+        {
+          "key": "patient",
+          "label": "Пациент (учебный идентификатор)",
+          "source": "patient_label",
+          "required": true
+        },
+        {
+          "key": "age",
+          "label": "Возраст (учебно)",
+          "source": "age"
+        },
+        {
+          "key": "vaccine",
+          "label": "Препарат / вид прививки (учебно)",
+          "source": "vaccine_name",
+          "required": true
+        },
+        {
+          "key": "series",
+          "label": "Серия/партия (учебно)",
+          "source": "series"
+        },
+        {
+          "key": "status",
+          "label": "Отметка о выполнении",
+          "fixed_value": "Выполнено (учебная запись; проверить)",
+          "fixed_status": "requires_verification",
+          "required": true
+        },
+        {
+          "key": "specialist",
+          "label": "Специалист, выполнивший процедуру (учебно)",
+          "source": "specialist",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "156-u-93",
+      "code": "156/у-93",
+      "title": "Карта профилактических прививок (учётная форма / сертификат)",
+      "note": "Учебный маппинг; состав обязательных полей ТРЕБУЕТ ПРОВЕРКИ по первоисточнику.",
+      "fields": [
+        {
+          "key": "event_date",
+          "label": "Дата прививки",
+          "source": "event_date",
+          "transform": "date_ru",
+          "required": true
+        },
+        {
+          "key": "patient",
+          "label": "Пациент (учебный идентификатор)",
+          "source": "patient_label",
+          "required": true
+        },
+        {
+          "key": "vaccine",
+          "label": "Наименование прививки/препарата (учебно)",
+          "source": "vaccine_name",
+          "required": true
+        },
+        {
+          "key": "series",
+          "label": "Серия/контрольный номер (учебно)",
+          "source": "series",
+          "required": false
+        },
+        {
+          "key": "reaction",
+          "label": "Реакция/отметка о выполнении (при наличии данных)",
+          "source": "",
+          "required": false
+        },
+        {
+          "key": "dose",
+          "label": "Доза (условно, без клинической рекомендации)",
+          "source": "dose",
+          "required": false
+        },
+        {
+          "key": "specialist",
+          "label": "Ответственный/подпись (учебно)",
+          "source": "specialist",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "064-u",
+      "code": "064/у",
+      "title": "Журнал учёта профилактических прививок",
+      "note": "Журнал заполняется автоматически из одной учебной записи; реквизиты журнала ТРЕБУЕТ ПРОВЕРКИ по первоисточнику.",
+      "fields": [
+        {
+          "key": "seq",
+          "label": "Порядковый номер записи",
+          "source": "",
+          "required": false
+        },
+        {
+          "key": "event_date",
+          "label": "Дата",
+          "source": "event_date",
+          "transform": "date_ru",
+          "required": true
+        },
+        {
+          "key": "patient",
+          "label": "Пациент (условная идентификация, без ПДн)",
+          "source": "patient_label",
+          "required": true
+        },
+        {
+          "key": "age",
+          "label": "Возраст (условно)",
+          "source": "age",
+          "required": false
+        },
+        {
+          "key": "vaccine",
+          "label": "Наименование прививки/препарата (условно)",
+          "source": "vaccine_name",
+          "required": true
+        },
+        {
+          "key": "series_dose",
+          "label": "Серия/доза (условно, без клинической рекомендации)",
+          "source": "series+dose",
+          "transform": "join_series_dose",
+          "required": false
+        },
+        {
+          "key": "specialist",
+          "label": "Исполнитель (условно)",
+          "source": "specialist",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "journal-mibp",
+      "code": "журнал МИБП",
+      "title": "Журнал медицинских иммунобиологических препаратов (МИБП)",
+      "note": "Учебный пример учёта расхода; реальные реквизиты журнала МИБП ТРЕБУЕТ ПРОВЕРКИ по первоисточнику.",
+      "fields": [
+        {
+          "key": "event_date",
+          "label": "Дата движения/использования",
+          "source": "event_date",
+          "transform": "date_ru",
+          "required": true
+        },
+        {
+          "key": "vaccine",
+          "label": "Наименование МИБП (условно)",
+          "source": "vaccine_name",
+          "required": true
+        },
+        {
+          "key": "series",
+          "label": "Серия/срок годности (условно)",
+          "source": "series",
+          "required": false
+        },
+        {
+          "key": "qty",
+          "label": "Количество/остаток (условно)",
+          "source": "",
+          "required": false
+        },
+        {
+          "key": "specialist",
+          "label": "Ответственный (условно)",
+          "source": "specialist",
+          "required": true
+        }
+      ]
+    },
+    {
+      "id": "form-5",
+      "code": "форма № 5",
+      "title": "Сведения о профилактических прививках (сводная форма)",
+      "note": "Сводная производная форма; состав показателей и правила подсчёта ТРЕБУЕТ ПРОВЕРКИ по первоисточнику.",
+      "fields": [
+        {
+          "key": "unit",
+          "label": "Учётная единица (контингент/возрастная группа, условно)",
+          "source": "age",
+          "required": false
+        },
+        {
+          "key": "vaccine",
+          "label": "Вид профилактической прививки (условно)",
+          "source": "vaccine_name",
+          "required": true
+        },
+        {
+          "key": "count",
+          "label": "Число выполненных прививок (агрегация)",
+          "fixed_value": "1 (предварительно, по одной учебной записи; проверить)",
+          "fixed_status": "requires_verification",
+          "required": true
+        },
+        {
+          "key": "period",
+          "label": "Отчётный период (условно)",
+          "source": "event_date",
+          "transform": "year_ru",
+          "required": true
+        }
+      ]
+    }
+  ]
+}

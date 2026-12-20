@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, cases, documentation, health, models, sessions, vision
+from app.api import auth, cases, documentation, documents, health, models, sessions, vision
 from app.config import get_settings
 from app.core.deps import get_current_user, verify_csrf
 from app.db.session import dispose_engine, init_db
@@ -48,6 +48,7 @@ def create_app() -> FastAPI:
     app.include_router(cases.router, prefix="/api", tags=["cases"], dependencies=protected)
     app.include_router(sessions.router, prefix="/api", tags=["sessions"], dependencies=protected)
     app.include_router(vision.router, prefix="/api", tags=["vision"], dependencies=protected)
+    app.include_router(documents.router, prefix="/api", tags=["documents"], dependencies=protected)
 
     return app
 

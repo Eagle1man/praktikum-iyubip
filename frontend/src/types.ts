@@ -264,7 +264,7 @@ export interface DocumentationFaqItem {
   answer: string;
 }
 
-export interface PipelineRecordField {
+export interface PipelineRecordFieldDisplay {
   name: string;
   value: string;
 }
@@ -279,7 +279,7 @@ export interface PipelineForm {
 export interface DocumentationPipeline {
   label: string;
   note: string;
-  record: PipelineRecordField[];
+  record: PipelineRecordFieldDisplay[];
   forms: PipelineForm[];
 }
 
@@ -304,4 +304,158 @@ export interface DocumentationOverview {
 export interface DocumentationPayload {
   overview: DocumentationOverview;
   forms: DocumentationForm[];
+}
+
+// ---------------------------------------------------------------------------
+// Слой 5. Конструктор учебных документов (демо-контур, localStorage/VM backend)
+// ---------------------------------------------------------------------------
+
+export type DocumentFieldStatus = "filled" | "requires_verification";
+export type DocumentSetStatus = "draft" | "reviewed" | "approved";
+export type DocumentSourceKind = "manual" | "upload";
+export type PipelineRecordFieldType = "text" | "date" | "select";
+export type PipelineTransform = "date_ru" | "year_ru" | "join_series_dose";
+
+export interface PipelineRecordField {
+  key: string;
+  label: string;
+  type: PipelineRecordFieldType;
+  required: boolean;
+  example?: string;
+  placeholder?: string;
+  hint?: string;
+  options?: string[];
+}
+
+export interface PipelineTemplateField {
+  key: string;
+  label: string;
+  source?: string;
+  transform?: PipelineTransform;
+  fixed_value?: string;
+  fixed_status?: "requires_verification";
+  required?: boolean;
+}
+
+export interface PipelineTemplate {
+  id: string;
+  code: string;
+  title: string;
+  note: string;
+  fields: PipelineTemplateField[];
+}
+
+export interface PipelineRules {
+  schema_version: number;
+  disclaimer: string;
+  limits: { max_source_chars: number; max_upload_bytes: number };
+  record_fields: PipelineRecordField[];
+  templates: PipelineTemplate[];
+}
+
+export type DocumentRecord = Record<string, string>;
+
+export interface DocumentParseMatch {
+  key: string;
+  label: string;
+  value: string;
+  evidence: string;
+}
+
+export interface DocumentParseResult {
+  filename: string;
+  extension: string;
+  text_length: number;
+  extracted_text: string;
+  truncated: boolean;
+  suggested: DocumentRecord;
+  matches: DocumentParseMatch[];
+  missing_required: string[];
+  warnings: string[];
+}
+
+export interface DocumentDraftField {
+  key: string;
+  label: string;
+  value: string;
+  status: DocumentFieldStatus;
+  source_note: string;
+  required: boolean;
+  human_checked: boolean;
+  comment: string;
+}
+
+export interface DocumentDraftForm {
+  id: string;
+  code: string;
+  title: string;
+  note: string;
+  reviewed: boolean;
+  fields: DocumentDraftField[];
+}
+
+export interface DocumentSetSummary {
+  id: string;
+  title: string;
+  status: DocumentSetStatus;
+  source_kind: DocumentSourceKind;
+  source_filename: string | null;
+  created_at: string;
+  updated_at: string;
+  approved_at: string | null;
+  approved_by_name: string | null;
+  forms_count: number;
+  patient_label: string;
+  event_date: string;
+}
+
+export interface DocumentSet {
+  id: string;
+  title: string;
+  status: DocumentSetStatus;
+  source_kind: DocumentSourceKind;
+  source_filename: string | null;
+  source_text: string | null;
+  record: DocumentRecord;
+  forms: DocumentDraftForm[];
+  created_at: string;
+  updated_at: string;
+  approved_at: string | null;
+  approved_by_name: string | null;
+  approved_by_role: string | null;
+  sign_comment: string | null;
+  version: number;
+}
+
+export interface DocumentSetCreate {
+  title?: string;
+  record: DocumentRecord;
+  source_kind: DocumentSourceKind;
+  source_filename?: string | null;
+  source_text?: string | null;
+}
+
+export interface DocumentFieldUpdate {
+  key: string;
+  value: string;
+  human_checked: boolean;
+  comment: string;
+}
+
+export interface DocumentFormUpdate {
+  id: string;
+  reviewed: boolean;
+  fields: DocumentFieldUpdate[];
+}
+
+export interface DocumentSetUpdate {
+  title?: string;
+  forms: DocumentFormUpdate[];
+}
+
+export interface DocumentSetApprove {
+  confirm: true;
+  signer_name: string;
+  signer_role: string;
+  comment?: string;
 }
