@@ -6,6 +6,12 @@ import type {
   CasePublic,
   CaseSummary,
   DocumentationPayload,
+  DocumentParseResult,
+  DocumentSet,
+  DocumentSetApprove,
+  DocumentSetCreate,
+  DocumentSetSummary,
+  DocumentSetUpdate,
   HealthStatus,
   ModelInfo,
   ScoreReport,
@@ -13,6 +19,7 @@ import type {
   VisionResult,
 } from "../types";
 import * as demo from "./demo";
+import * as documentDemo from "./documentDemo";
 
 export const DEMO_MODE = import.meta.env.VITE_DEMO_MODE === "true";
 
@@ -277,4 +284,136 @@ export async function analyzeImage(
 export async function getDocumentation(): Promise<DocumentationPayload> {
   if (DEMO_MODE) return demo.getDocumentation();
   return request<DocumentationPayload>("/documentation");
+}
+
+function parseContentDispositionFilename(
+  header: string | null,
+  fallbackFilename: string,
+): string {
+  if (!header) return fallbackFilename;
+  // Supports: filename="..." or filename*=UTF-8''... or filename=...
+  const utf8Match = header.match(/filename\*\s*=\s*UTF-8''([^;]+)/i);
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim().replace(/^"(.*)"$/, "$1"));
+    } catch {
+      return utf8Match[1].trim().replace(/^"(.*)"$/, "$1");
+    }
+  }
+  const simpleMatch = header.match(/filename\s*=\s*"?([^";]+)"?/i);
+  if (simpleMatch?.[1]) {
+    return simpleMatch[1].trim();
+  }
+  return fallbackFilename;
+}
+
+async function requestTextExport(
+  path: string,
+  fallbackFilename: string,
+): Promise<{ filename: string; html: string }> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    let response: Response;
+    try {
+      response = await fetch(`${API_BASE}${path}`, {
+        method: "GET",
+        credentials: "include",
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        throw new ApiError(
+          "Сервер не ответил вовремя. Проверьте backend и повторите запрос.",
+          { status: 0, cause: error },
+        );
+      }
+      throw new ApiError(
+        "Не удалось связаться с сервером. Запустите backend или включите демо-режим.",
+        { status: 0, cause: error },
+      );
+    }
+
+    if (!response.ok) {
+      let payload: unknown = null;
+      try {
+        payload = await response.json();
+      } catch {
+        // Non-JSON error response.
+      }
+      const parsed = parseErrorPayload(payload);
+      throw new ApiError(parsed.message ?? defaultMessageForStatus(response.status), {
+        status: response.status,
+        requestId: parsed.requestId,
+        details: payload,
+      });
+    }
+
+    const filename = parseContentDispositionFilename(
+      response.headers.get("Content-Disposition"),
+      fallbackFilename,
+    );
+    const html = await response.text();
+    return { filename, html };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+export async function parseDocumentFile(file: File): Promise<DocumentParseResult> {
+  if (DEMO_MODE) return documentDemo.parseDocumentFile(file);
+  const form = new FormData();
+  form.append("file", file);
+  return request<DocumentParseResult>("/documents/parse", {
+    method: "POST",
+    body: form,
+  });
+}
+
+export async function listDocumentSets(): Promise<DocumentSetSummary[]> {
+  if (DEMO_MODE) return documentDemo.listDocumentSets();
+  const payload = await request<{ items: DocumentSetSummary[] }>("/documents/sets");
+  return payload.items;
+}
+
+export async function getDocumentSet(id: string): Promise<DocumentSet> {
+  if (DEMO_MODE) return documentDemo.getDocumentSet(id);
+  return request<DocumentSet>(`/documents/sets/${encodeURIComponent(id)}`);
+}
+
+export async function createDocumentSet(payload: DocumentSetCreate): Promise<DocumentSet> {
+  if (DEMO_MODE) return documentDemo.createDocumentSet(payload);
+  return request<DocumentSet>("/documents/sets", jsonOptions("POST", payload));
+}
+
+export async function updateDocumentSet(
+  id: string,
+  payload: DocumentSetUpdate,
+): Promise<DocumentSet> {
+  if (DEMO_MODE) return documentDemo.updateDocumentSet(id, payload);
+  return request<DocumentSet>(
+    `/documents/sets/${encodeURIComponent(id)}`,
+    jsonOptions("PATCH", payload),
+  );
+}
+
+export async function approveDocumentSet(
+  id: string,
+  payload: DocumentSetApprove,
+): Promise<DocumentSet> {
+  if (DEMO_MODE) return documentDemo.approveDocumentSet(id, payload);
+  return request<DocumentSet>(
+    `/documents/sets/${encodeURIComponent(id)}/approve`,
+    jsonOptions("POST", payload),
+  );
+}
+
+export async function exportDocumentSet(
+  id: string,
+): Promise<{ filename: string; html: string }> {
+  if (DEMO_MODE) return documentDemo.exportDocumentSet(id);
+  return requestTextExport(
+    `/documents/sets/${encodeURIComponent(id)}/export`,
+    `document-set-${id}.html`,
+  );
 }
