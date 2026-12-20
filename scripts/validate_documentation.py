@@ -264,6 +264,38 @@ def validate_pipeline_rules(rules: dict[str, object], *, overview_codes: list[st
             f"principles={overview_codes!r}, pipeline_rules={template_codes!r}"
         )
 
+    # Блок чат-ассистента: подсказки и границы каталога форм.
+    chat = rules.get("chat")
+    if not isinstance(chat, dict):
+        errors.append("pipeline_rules.json: chat должен быть объектом (ассистент рабочего стола)")
+    else:
+        for name in ("assistant_title", "intro", "rules_note", "input_placeholder", "catalog_note"):
+            value = chat.get(name)
+            if not isinstance(value, str) or not value.strip():
+                errors.append(f"pipeline_rules.json: chat.{name} должен быть непустой строкой")
+        catalog_note = chat.get("catalog_note")
+        if isinstance(catalog_note, str) and "ТРЕБУЕТ ПРОВЕРКИ" not in catalog_note:
+            errors.append("pipeline_rules.json: chat.catalog_note должен содержать маркер <ТРЕБУЕТ ПРОВЕРКИ>")
+        quick_prompts = chat.get("quick_prompts")
+        if not isinstance(quick_prompts, list) or len(quick_prompts) < 2:
+            errors.append("pipeline_rules.json: chat.quick_prompts должен содержать минимум 2 быстрых запроса")
+        else:
+            for index, item in enumerate(quick_prompts):
+                if not isinstance(item, dict):
+                    errors.append(f"pipeline_rules.json: chat.quick_prompts[{index}] должен быть объектом")
+                    continue
+                for name in ("label", "text"):
+                    value = item.get(name)
+                    if not isinstance(value, str) or not value.strip():
+                        errors.append(
+                            f"pipeline_rules.json: chat.quick_prompts[{index}].{name} должен быть непустой строкой"
+                        )
+        unsupported_codes = chat.get("unsupported_form_codes")
+        if not isinstance(unsupported_codes, list) or not unsupported_codes or not all(
+            isinstance(code, str) and code.strip() for code in unsupported_codes
+        ):
+            errors.append("pipeline_rules.json: chat.unsupported_form_codes должен быть непустым списком строк")
+
     return errors
 
 

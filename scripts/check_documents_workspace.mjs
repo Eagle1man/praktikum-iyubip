@@ -1199,6 +1199,286 @@ async function runScenarioB(cdp, baseUrl, outDir) {
   safeUnlink(txtPath);
 }
 
+async function chatState(cdp) {
+  return evaluate(cdp, `(() => {
+    const log = document.querySelector('#docws-chat-log');
+    if (!log) return { exists: false };
+    const msgs = Array.from(log.querySelectorAll('[data-chat-role]')).map((m) => {
+      const bubble = m.querySelector('.docws-chat__bubble');
+      return {
+        role: m.getAttribute('data-chat-role'),
+        text: ((bubble && (bubble.innerText || bubble.textContent)) || '').trim(),
+        warnings: Array.from(m.querySelectorAll('.docws-chat__warning')).map((w) => (w.innerText || w.textContent || '').trim()),
+      };
+    });
+    const input = document.querySelector('#docws-chat-input');
+    return {
+      exists: true,
+      msgs,
+      assistantCount: msgs.filter((m) => m.role === 'assistant').length,
+      userCount: msgs.filter((m) => m.role === 'user').length,
+      lastAssistant: [...msgs].reverse().find((m) => m.role === 'assistant') || null,
+      lastUser: [...msgs].reverse().find((m) => m.role === 'user') || null,
+      inputValue: (input && input.value) || '',
+      logText: (log.innerText || log.textContent || ''),
+      warnings: Array.from(document.querySelectorAll('.docws-chat__warning')).map((w) => (w.innerText || w.textContent || '').trim()),
+      chips: Array.from(document.querySelectorAll('.docws-chat__chip')).map((c) => (c.innerText || c.textContent || '').trim()),
+    };
+  })()`);
+}
+
+async function sendChatMessage(cdp, text) {
+  const before = await chatState(cdp);
+  if (!before.exists) return { ok: false, reason: "chat not rendered" };
+  const set = await setInputValue(cdp, "#docws-chat-input", text);
+  if (!set || !set.ok) return { ok: false, reason: "chat input not found" };
+  await sleep(150);
+  const clicked = await clickSelector(cdp, "#docws-chat-send");
+  if (!clicked || !clicked.ok) return { ok: false, reason: "chat send not found" };
+  try {
+    await poll(async () => {
+      const st = await chatState(cdp);
+      return st.exists && st.assistantCount > before.assistantCount && st.inputValue === "";
+    }, { timeoutMs: 12000, intervalMs: 200, label: "chat reply" });
+  } catch (e) {
+    const after = await chatState(cdp).catch(() => null);
+    return { ok: false, reason: fmtErr(e), before, after, clicked };
+  }
+  await sleep(200);
+  const after = await chatState(cdp);
+  return { ok: true, clicked, before, after };
+}
+
+async function clickChatChip(cdp, label) {
+  return evaluate(cdp, `(() => {
+    const chips = Array.from(document.querySelectorAll('.docws-chat__chip'));
+    const chip = chips.find((c) => ((c.innerText || c.textContent || '').trim()) === ${JSON.stringify(label)});
+    if (!chip) return { ok: false, reason: 'chip not found', seen: chips.map((c) => (c.innerText || '').trim()) };
+    chip.scrollIntoView({ block: 'center', inline: 'center' });
+    chip.click();
+    return { ok: true, label: ${JSON.stringify(label)} };
+  })()`);
+}
+
+async function runScenarioC(cdp, baseUrl, outDir) {
+  console.log("\n## Scenario C — chat assistant (local rules, no cloud)");
+  await reloadPage(cdp, baseUrl);
+
+  // Если открыт прежний комплект — закрываем, чтобы проверить автоформирование.
+  const hasDrafts = await evaluate(cdp, `document.querySelectorAll('.docws-draft-card').length > 0`);
+  if (hasDrafts) {
+    const r = await clickButtonByText(cdp, "Новый комплект");
+    await sleep(500);
+    console.log(`  (clicked New set before chat scenario: ${JSON.stringify(r)})`);
+  }
+
+  const initial = await chatState(cdp);
+  record("scenario C :: chat section rendered", Boolean(initial.exists));
+  const chatShell = await evaluate(cdp, `(() => {
+    const root = document.querySelector('.docws-chat');
+    const log = document.querySelector('#docws-chat-log');
+    const input = document.querySelector('#docws-chat-input');
+    const send = document.querySelector('#docws-chat-send');
+    const reset = document.querySelector('#docws-chat-reset');
+    const suggestions = document.querySelector('#docws-chat-suggestions');
+    return {
+      root: Boolean(root),
+      logRole: log ? (log.getAttribute('role') || '') : null,
+      logAriaLive: log ? (log.getAttribute('aria-live') || '') : null,
+      input: Boolean(input),
+      inputPlaceholder: input ? (input.getAttribute('placeholder') || '') : '',
+      send: Boolean(send),
+      reset: Boolean(reset),
+      suggestions: Boolean(suggestions),
+      chips: Array.from(document.querySelectorAll('.docws-chat__chip')).map((c) => (c.innerText || c.textContent || '').trim()),
+    };
+  })()`);
+  record("scenario C :: chat a11y (role=log, aria-live=polite)",
+    chatShell.root && chatShell.logRole === "log" && chatShell.logAriaLive === "polite" && chatShell.input && chatShell.send && chatShell.reset,
+    `root=${chatShell.root} role=${chatShell.logRole} live=${chatShell.logAriaLive} input=${chatShell.input} send=${chatShell.send} reset=${chatShell.reset}`);
+  record("scenario C :: chat welcome message shown",
+    Boolean(initial.lastAssistant && initial.assistantCount === 1 && /5\s+форм/.test(initial.lastAssistant.text) && /локально/i.test(initial.lastAssistant.text)),
+    `count=${initial.assistantCount} text=${(initial.lastAssistant?.text || "").slice(0, 120)}`);
+  record("scenario C :: quick prompt chips available",
+    chatShell.suggestions && chatShell.chips.length === 3 && chatShell.chips.includes("Прививка (пример)") && chatShell.chips.includes("Что нужно указать?") && chatShell.chips.includes("Какие формы доступны?"),
+    `chips=[${(chatShell.chips || []).join(" | ")}]`);
+  record("scenario C :: chat input placeholder is an example",
+    /Например:/.test(chatShell.inputPlaceholder || ""), chatShell.inputPlaceholder.slice(0, 100));
+
+  // 1. Быстрый запрос «Прививка (пример)»: полная запись → автоформирование 5 черновиков.
+  const chipClick = await clickChatChip(cdp, "Прививка (пример)");
+  record("scenario C :: quick prompt chip clicked", Boolean(chipClick?.ok), JSON.stringify(chipClick));
+  let draftsFromChat = false;
+  try {
+    await poll(async () => {
+      const st = await chatState(cdp);
+      const hasFollowUp = Boolean(st.lastAssistant && st.lastAssistant.text.includes("Черновики 5 форм готовы"));
+      return hasFollowUp && (await countSelector(cdp, ".docws-draft-card")) === 5;
+    }, { timeoutMs: 15000, intervalMs: 250, label: "chat auto-generated drafts" });
+    draftsFromChat = true;
+    record("scenario C :: chat auto-generated 5 drafts", true);
+  } catch (e) {
+    record("scenario C :: chat auto-generated 5 drafts", false, fmtErr(e));
+  }
+
+  const afterPrompt = await chatState(cdp);
+  record("scenario C :: chat log keeps user + assistant messages",
+    afterPrompt.userCount === 1 && afterPrompt.assistantCount >= 2 && Boolean(afterPrompt.lastUser && afterPrompt.lastUser.text.startsWith("Профилактическая прививка")),
+    `user=${afterPrompt.userCount} assistant=${afterPrompt.assistantCount}`);
+  record("scenario C :: assistant reports filled fields",
+    afterPrompt.msgs.some((m) => m.role === "assistant" && /Заполнил из сообщения/.test(m.text) && /дата события/i.test(m.text) && /пациент/i.test(m.text)),
+    (afterPrompt.msgs.find((m) => m.role === "assistant" && /Заполнил из сообщения/.test(m.text))?.text || "").slice(0, 200));
+  record("scenario C :: assistant follow-up requires manual review and signing",
+    Boolean(afterPrompt.lastAssistant && /Проверьте поля/.test(afterPrompt.lastAssistant.text) && /вручную/.test(afterPrompt.lastAssistant.text)),
+    (afterPrompt.lastAssistant?.text || "").slice(0, 200));
+
+  const recordAfterPrompt = await evaluate(cdp, `(() => {
+    const g = (id) => { const el = document.querySelector(id); return el ? el.value : null; };
+    return {
+      event_date: g('#docws-event_date'),
+      patient_label: g('#docws-patient_label'),
+      age: g('#docws-age'),
+      sex: g('#docws-sex'),
+      event_type: g('#docws-event_type'),
+      vaccine_name: g('#docws-vaccine_name'),
+      series: g('#docws-series'),
+      dose: g('#docws-dose'),
+      specialist: g('#docws-specialist'),
+    };
+  })()`);
+  record("scenario C :: record form filled from chat",
+    recordAfterPrompt.event_date === "2026-01-15" &&
+      recordAfterPrompt.patient_label === "учебный пациент-01" &&
+      recordAfterPrompt.vaccine_name === "Учебный препарат А" &&
+      recordAfterPrompt.series === "УЧ-001" &&
+      recordAfterPrompt.specialist === "медсестра прививочного кабинета" &&
+      recordAfterPrompt.event_type === "Профилактическая прививка",
+    JSON.stringify(recordAfterPrompt));
+
+  if (draftsFromChat) {
+    const summary = await getDraftSummary(cdp);
+    const codes = summary.map((c) => c.code);
+    const expectedCodes = ["112/у", "156/у-93", "064/у", "журнал МИБП", "форма № 5"];
+    record("scenario C :: chat drafts have all 5 form codes", expectedCodes.every((code) => codes.includes(code)), `codes=[${codes.join(", ")}]`);
+    const values = summary.flatMap((c) => c.fields.map((f) => f.value || "")).join("\n");
+    record("scenario C :: chat drafts contain chat-parsed patient and vaccine",
+      values.includes("учебный пациент-01") && values.includes("Учебный препарат А") && values.includes("медсестра прививочного кабинета"),
+      `chars=${values.length}`);
+  }
+
+  // 2. Команда «очисти» сбрасывает запись и открытый комплект.
+  const clear = await sendChatMessage(cdp, "очисти");
+  await sleep(300);
+  if (clear.ok) {
+    const cleared = await evaluate(cdp, `(() => ({
+      drafts: document.querySelectorAll('.docws-draft-card').length,
+      patient: (document.querySelector('#docws-patient_label') || {}).value || '',
+      date: (document.querySelector('#docws-event_date') || {}).value || '',
+    }))()`);
+    record("scenario C :: 'очисти' resets record and drafts",
+      Boolean(clear.after.lastAssistant && /Очистил запись и черновики/.test(clear.after.lastAssistant.text)) && cleared.drafts === 0 && cleared.patient === "" && cleared.date === "",
+      JSON.stringify(cleared));
+  } else {
+    record("scenario C :: 'очисти' resets record and drafts", false, clear.reason);
+  }
+
+  // 3. Неполное сообщение: ассистент задаёт уточняющий вопрос и не формирует черновики.
+  const partial = await sendChatMessage(cdp, "прививка от гриппа учебному пациенту-02 16.01.2026");
+  record("scenario C :: partial message got assistant reply", Boolean(partial.ok), partial.ok ? "" : partial.reason);
+  if (partial.ok) {
+    const partialLast = partial.after.lastAssistant?.text || "";
+    record("scenario C :: partial message asks for missing specialist",
+      /Не хватает/.test(partialLast) && /Специалист/.test(partialLast) && !/Черновики 5 форм готовы/.test(partialLast),
+      partialLast.slice(0, 240));
+    const partialDrafts = await countSelector(cdp, ".docws-draft-card");
+    record("scenario C :: incomplete record does not auto-generate", partialDrafts === 0, `drafts=${partialDrafts}`);
+    const partialPatient = await getValue(cdp, "#docws-patient_label");
+    record("scenario C :: partial message updated record field", partialPatient === "учебный пациент-02", `patient=${JSON.stringify(partialPatient)}`);
+  }
+
+  // Заполняем специалиста формой, чтобы запись стала полной перед PII-сообщением.
+  await setInputValue(cdp, "#docws-specialist", "медсестра прививочного кабинета");
+  await sleep(200);
+
+  // 4. Персональные данные: предупреждение, идентификатор не попадает в запись,
+  // автогенерация блокируется до явного подтверждения.
+  const pii = await sendChatMessage(cdp, "пациент 12345678901, прививка от гриппа 15.01.2026");
+  record("scenario C :: PII message got assistant reply", Boolean(pii.ok), pii.ok ? "" : pii.reason);
+  if (pii.ok) {
+    const piiLast = pii.after.lastAssistant;
+    const piiWarnings = (piiLast?.warnings || []).join("\n");
+    record("scenario C :: PII warning shown on the reply", /персональн/i.test(piiWarnings), piiWarnings.slice(0, 200));
+    const patientAfterPii = await getValue(cdp, "#docws-patient_label");
+    record("scenario C :: PII identifier not written into record", patientAfterPii === "учебный пациент-02", `patient=${JSON.stringify(patientAfterPii)}`);
+    const piiDrafts = await countSelector(cdp, ".docws-draft-card");
+    record("scenario C :: PII blocks silent auto-generation",
+      piiDrafts === 0 && /автоматически не формирую/.test(piiLast?.text || ""),
+      `drafts=${piiDrafts} reply=${(piiLast?.text || "").slice(0, 160)}`);
+  }
+
+  // 5. Автоподпись запрещена.
+  const sign = await sendChatMessage(cdp, "подпиши комплект за меня");
+  record("scenario C :: autosign request got assistant reply", Boolean(sign.ok), sign.ok ? "" : sign.reason);
+  if (sign.ok) {
+    record("scenario C :: assistant refuses automatic signing",
+      Boolean(sign.after.lastAssistant && /Автоматическая подпись запрещена/.test(sign.after.lastAssistant.text)),
+      (sign.after.lastAssistant?.text || "").slice(0, 200));
+    const approvedBadges = await evaluate(cdp, `(() => {
+      const badges = Array.from(document.querySelectorAll('.docws-setbar__badges *')).map((el) => (el.innerText || el.textContent || '').trim());
+      return badges.filter((b) => b.includes('Подписан специалистом')).length;
+    })()`);
+    record("scenario C :: autosign request did not sign the set", approvedBadges === 0, `approvedBadges=${approvedBadges}`);
+  }
+
+  // 6. Форма вне каталога: честный отказ, маркер ТРЕБУЕТ ПРОВЕРКИ, без молчаливой генерации.
+  const unsupported = await sendChatMessage(cdp, "сделай справку 086/у учебному пациенту-01 15.01.2026, специалист — медсестра");
+  record("scenario C :: unsupported form request got assistant reply", Boolean(unsupported.ok), unsupported.ok ? "" : unsupported.reason);
+  if (unsupported.ok) {
+    const unsupportedLast = unsupported.after.lastAssistant;
+    const last = unsupportedLast?.text || "";
+    record("scenario C :: unsupported form refused with catalog list and ТРЕБУЕТ ПРОВЕРКИ",
+      /086\/у/.test(last) && /в учебном каталоге нет/.test(last) && last.includes("ТРЕБУЕТ ПРОВЕРКИ") && last.includes("112/у") && last.includes("форма № 5") && /не запускает формирование комплекта/.test(last),
+      last.slice(0, 280));
+    record("scenario C :: unsupported form warning shown on the reply",
+      (unsupportedLast?.warnings || []).some((w) => w.includes("086/у")),
+      JSON.stringify(unsupportedLast?.warnings || []).slice(0, 200));
+    const unsupportedDrafts = await countSelector(cdp, ".docws-draft-card");
+    record("scenario C :: unsupported form does not auto-generate different drafts", unsupportedDrafts === 0, `drafts=${unsupportedDrafts}`);
+  }
+
+  // 7. Сброс диалога и быстрый запрос помощи.
+  const resetClick = await clickSelector(cdp, "#docws-chat-reset");
+  await sleep(300);
+  const afterReset = await chatState(cdp);
+  record("scenario C :: reset dialogue clears history to welcome",
+    Boolean(resetClick?.ok) && afterReset.assistantCount === 1 && afterReset.userCount === 0 && /5\s+форм/.test(afterReset.lastAssistant?.text || ""),
+    `assistant=${afterReset.assistantCount} user=${afterReset.userCount}`);
+
+  const helpChip = await clickChatChip(cdp, "Что нужно указать?");
+  let helpAfter = null;
+  try {
+    await poll(async () => {
+      const st = await chatState(cdp);
+      if (st.assistantCount >= 2 && st.lastAssistant && /Для комплекта нужны обязательные поля/.test(st.lastAssistant.text)) {
+        helpAfter = st;
+        return true;
+      }
+      return false;
+    }, { timeoutMs: 10000, intervalMs: 200, label: "help reply" });
+  } catch (e) {
+    helpAfter = await chatState(cdp).catch(() => null);
+  }
+  record("scenario C :: help quick prompt lists required fields",
+    Boolean(helpChip?.ok && helpAfter && /Дата события/.test(helpAfter.lastAssistant.text) && /Пациент/.test(helpAfter.lastAssistant.text) && /Специалист/.test(helpAfter.lastAssistant.text)),
+    `chip=${JSON.stringify(helpChip)} reply=${(helpAfter?.lastAssistant?.text || "").slice(0, 200)}`);
+
+  if (outDir) {
+    const shot = await safeScreenshot(cdp, path.join(outDir, "workspace-chat.png"));
+    if (!shot.ok) warn("screenshot workspace-chat.png", shot.error || "failed");
+    else console.log(`[INFO] screenshot: ${shot.path} (${shot.size} bytes)`);
+  }
+}
+
 async function main() {
   const args = parseArgs(process.argv);
   const outDir = path.resolve(args.outDir);
@@ -1443,6 +1723,9 @@ async function main() {
 
     // ---- Scenario B ----
     await runScenarioB(cdp, args.base, outDir);
+
+    // ---- Scenario C ----
+    await runScenarioC(cdp, args.base, outDir);
 
     // ---- Mobile ----
     console.log("\n## Mobile viewport (390x844)");

@@ -45,6 +45,9 @@ jobs:
       - name: Type check
         run: npx tsc --noEmit
 
+      - name: Chat assistant rules check
+        run: node ../scripts/check_chat_intake.mjs
+
       - name: Build (demo)
         env:
           VITE_DEMO_MODE: "true"

@@ -150,21 +150,30 @@
 Исходный контент: `content/documentation/` (схема: `content/documentation/SCHEMA.md`, правила рабочего контура: `content/documentation/pipeline_rules.json`).
 - `content/documentation/principles.json` — обзор/принципы (классы, слои, стек-кандидаты, профили, приоритеты, дорожная карта, роли, риски, метрики, FAQ, демонстрационный пайплайн).
 - `content/documentation/forms/*.json` — каталог форм (справочник).
-- `content/documentation/pipeline_rules.json` — единый rules-first источник для рабочего стола (поля записи, лимиты, 5 шаблонов, transforms, disclaimer).
+- `content/documentation/pipeline_rules.json` — единый rules-first источник для рабочего стола (поля записи, лимиты, 5 шаблонов, transforms, disclaimer, блок `chat` для чат-ассистента: заголовок/intro/rules_note, placeholder, `quick_prompts`, `unsupported_form_codes`, `catalog_note` с «ТРЕБУЕТ ПРОВЕРКИ»).
 
 Поток данных (режим ВМ/backend):
 - `файл/ручная запись` → `POST /api/documents/parse` (`backend/app/api/documents.py`) → `services/document_parser.py` (TXT/MD/CSV/JSON/DOCX/PDF-text best-effort, лимиты, без OCR) → предложения `suggested/matches/missing_required/warnings`.
+- `сообщение чата` → `respondToChat` (`frontend/src/api/chatIntake.ts`, детерминированные правила, LOCAL ONLY) → `patch` записи → `POST /api/documents/sets` через тот же `createDocumentSet` (тот же API, без новых маршрутов; сообщения чата не сохраняются, в комплект попадают только поля записи, источник записи — текущий `source_kind`, без принудительного сброса).
 - `POST/GET /api/documents/sets`, `GET/PATCH /api/documents/sets/{set_id}`, `POST /api/documents/sets/{set_id}/approve` → `services/document_rules.py` (нормализация записи, детерминированная генерация 5 форм по `pipeline_rules.json`, статусы `filled/requires_verification`) → `repositories/documents.py` → таблица `document_sets` (SQLite по умолчанию). `GET /api/documents/sets/{set_id}/export` → HTML с экранированием, дисклеймер, водяной знак статуса, блок подписи (7 маршрутов всего).
 
 Поток данных (demo, `VITE_DEMO_MODE=true`):
 - `frontend/src/api/client.ts` переключает documents-функции на `frontend/src/api/documentDemo.ts` + `frontend/src/api/documentEngine.ts` (тот же контракт правил/генерации/валидации/HTML-экспорта в браузере).
 - Комплекты хранятся в localStorage (`praktikum.documentSets.v1`); разбор только TXT/MD/CSV/JSON; DOCX/PDF недоступны и направляют на VM/backend.
+- Чат-ассистент использует тот же `frontend/src/api/chatIntake.ts`; в demo создание комплекта из чата идёт в localStorage, в режиме ВМ — тем же `POST /api/documents/sets`.
 - `scripts/sync_demo_documentation.mjs` синхронизирует `pipeline_rules.json` → `frontend/src/api/generated-pipeline-rules.json` (и справочный `generated-documentation.json`).
 
 Компоненты:
 - Backend: `backend/app/api/documents.py`, `backend/app/models/documents.py`, `backend/app/repositories/documents.py`, `backend/app/services/document_rules.py`, `backend/app/services/document_parser.py`, `backend/app/db/models.py` (`DocumentSetRow`), `backend/migrations/versions/0002_document_sets.py`, подключение router в `backend/app/main.py` (protected: auth + CSRF).
-- Frontend: `frontend/src/pages/Documentation.tsx` (оболочка-вкладки «Рабочий стол»/«Справочник»), `DocumentationWorkspace.tsx/.css` (`.docws-*`), `DocumentationReference.tsx`, `frontend/src/api/documentEngine.ts`, `frontend/src/api/documentDemo.ts`, `frontend/src/api/client.ts`, типы в `frontend/src/types.ts`.
+- Frontend: `frontend/src/pages/Documentation.tsx` (оболочка-вкладки «Рабочий стол»/«Справочник»), `DocumentationWorkspace.tsx/.css` (`.docws-*`, `.docws-chat*`), `DocumentationReference.tsx`, `frontend/src/api/documentEngine.ts`, `frontend/src/api/documentDemo.ts`, `frontend/src/api/client.ts`, типы в `frontend/src/types.ts`.
 - Справочный слой (ADR-0011) сохранён: `GET /api/documentation` (`services/documentation_store.py`, `models/documentation.py`, `api/documentation.py`) отдаёт обзор/каталог форм.
+- Чат-ассистент рабочего стола (ADR-0013): `frontend/src/api/chatIntake.ts` (`respondToChat`, `chatWelcome`; локальный разбор без сети/LLM), `frontend/src/pages/DocumentationChat.tsx` (лог диалога, ввод, быстрые запросы), встроен в `DocumentationWorkspace.tsx` («Шаг 1. Источник записи»). Проверка — `scripts/check_chat_intake.mjs`.
+
+| Модуль чат-ассистента | Назначение |
+|---|---|
+| `frontend/src/api/chatIntake.ts` | Детерминированный разбор свободного сообщения в `patch` записи и ответы ассистента; предупреждения о ПДн/ФИО, отказ от автоподписи и клинических вопросов, формы вне каталога не выдумываются; `action: none/generate/example/reset`. |
+| `frontend/src/pages/DocumentationChat.tsx` | UI чата: лог (`role="log"`, `aria-live`, `#docws-chat-log`), ввод (`#docws-chat-input`, Enter/Shift+Enter), отправка (`#docws-chat-send`), сброс диалога (`#docws-chat-reset`), быстрые запросы (`#docws-chat-suggestions`). |
+| `content/documentation/pipeline_rules.json` → блок `chat` | Тексты ассистента, быстрые запросы, `unsupported_form_codes`, `catalog_note`; синхронизируется в `frontend/src/api/generated-pipeline-rules.json`. |
 
 Принципы/ограничения:
 - Local only, без облачных LLM/OCR/API; локальная LLM не обязательна и в текущем MVP не подключена (провайдеры mock). Будущее подключение — только через `LLMProvider`/`.env`.

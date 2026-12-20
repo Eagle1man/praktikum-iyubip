@@ -19,8 +19,10 @@ import {
   PIPELINE_RULES,
   validateDocumentRecord,
 } from "../api/documentEngine";
+import type { ChatReply } from "../api/chatIntake";
 import { DEMO_MODE, fetchMe, type AuthUser } from "../auth/session";
 import { Badge, Callout, Card, EmptyState, Skeleton } from "../components/ui";
+import DocumentationChat from "./DocumentationChat";
 import type {
   DocumentDraftForm,
   DocumentParseResult,
@@ -347,33 +349,35 @@ export default function DocumentationWorkspace() {
     }
   }
 
-  async function handleGenerate(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function generateFromRecord(
+    candidate: DocumentRecord,
+    source: { kind: DocumentSourceKind; filename: string | null; text: string | null },
+  ): Promise<boolean> {
     setActionError(null);
     setSaveMessage(null);
 
     if (!DEMO_MODE && authStatus !== "ready") {
       setActionError("Войдите, чтобы сформировать комплект документов.");
-      return;
+      return false;
     }
 
-    const { errors, normalized } = validateDocumentRecord(record);
+    const { errors, normalized } = validateDocumentRecord(candidate);
     if (Object.keys(errors).length > 0) {
       setRecordErrors(errors);
       setActionError("Проверьте поля записи: есть ошибки или незаполненные обязательные поля.");
       window.requestAnimationFrame(() => {
         recordFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
-      return;
+      return false;
     }
 
     setGenerateBusy(true);
     try {
       const created = await createDocumentSet({
         record: normalized,
-        source_kind: sourceKind,
-        source_filename: sourceKind === "upload" ? sourceFilename : null,
-        source_text: sourceKind === "upload" ? sourceText : null,
+        source_kind: source.kind,
+        source_filename: source.kind === "upload" ? source.filename : null,
+        source_text: source.kind === "upload" ? source.text : null,
       });
       setRecord(normalized);
       setCurrentSet(created);
@@ -386,6 +390,7 @@ export default function DocumentationWorkspace() {
       setActionError(null);
       await refreshList();
       scrollToDrafts();
+      return true;
     } catch (error) {
       if (isAuthError(error)) {
         setActionError("Сессия истекла или нет доступа. Войдите снова, чтобы сформировать комплект.");
@@ -393,9 +398,52 @@ export default function DocumentationWorkspace() {
       } else {
         setActionError(errorMessage(error, "Не удалось сформировать комплект документов."));
       }
+      return false;
     } finally {
       setGenerateBusy(false);
     }
+  }
+
+  function handleGenerate(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void generateFromRecord(record, { kind: sourceKind, filename: sourceFilename, text: sourceText });
+  }
+
+  // Ответ ассистента применяется к записи; если запись полная и комплект ещё не
+  // открыт, черновики формируются сразу. Сообщения чата не сохраняются в БД:
+  // в комплект попадают только распознанные поля записи.
+  async function handleChatReply(reply: ChatReply): Promise<string | null> {
+    if (reply.action === "reset") {
+      resetToNewDraft();
+      return null;
+    }
+    if (reply.action === "example") {
+      handleFillExample();
+      return null;
+    }
+    if (reply.hasNewValues) {
+      setRecord({ ...getRecordDefaults(), ...reply.merged });
+      setRecordErrors({});
+      // Источник загруженного файла не затираем: чат мог лишь дополнить
+      // запись, и provenance файла должна сохраниться в комплекте.
+      setParseResult(null);
+      setParseNotice(null);
+      setParseError(null);
+      setSaveMessage(null);
+      setActionError(null);
+    }
+    if (reply.action === "generate") {
+      const ok = await generateFromRecord(reply.merged, {
+        kind: sourceKind,
+        filename: sourceFilename,
+        text: sourceText,
+      });
+      if (ok) {
+        return "Черновики 5 форм готовы. Проверьте поля каждой формы, отметьте формы как проверенные и подпишите комплект вручную в блоке «Проверка и подпись специалиста».";
+      }
+      return "Не удалось сформировать черновики: проверьте сообщение об ошибке и нажмите «Сформировать черновики».";
+    }
+    return null;
   }
 
   function updateFormById(formId: string, updater: (form: DocumentDraftForm) => DocumentDraftForm) {
@@ -574,8 +622,8 @@ export default function DocumentationWorkspace() {
             <p className="docws-eyebrow">Учебный рабочий стол</p>
             <h2 className="docws-title" id="docws-title">Рабочий стол документов</h2>
             <p className="docws-lead">
-              Загрузите учебный документ или заполните запись — система соберёт черновики 5 связанных форм.
-              Каждое поле и подпись проверяет специалист.
+              Опишите учебную запись в чате с ассистентом, загрузите файл или заполните форму — система соберёт
+              черновики 5 связанных форм. Каждое поле и подпись проверяет специалист.
             </p>
           </div>
           <div className="docws-header__meta" aria-label="Режим хранения">
@@ -626,8 +674,15 @@ export default function DocumentationWorkspace() {
             <div className="docws-card__head">
               <p className="docws-step">Шаг 1</p>
               <h3 className="docws-card__title" id="docws-source-title">Источник записи</h3>
-              <p className="docws-card__lead">Загрузите файл или заполните учебную запись вручную. Система использует только распознанные поля и никогда не додумывает факты.</p>
+              <p className="docws-card__lead">Напишите ассистенту, что нужно подготовить, загрузите файл или заполните учебную запись вручную. Система использует только указанные данные и никогда не додумывает факты.</p>
             </div>
+
+            <DocumentationChat
+              record={record}
+              disabled={!canUseWorkspace || generateBusy || approveBusy || saveBusy || parseBusy}
+              canAutoGenerate={!currentSet || currentSet.status === "approved"}
+              onReply={handleChatReply}
+            />
 
             <div className="docws-source">
               <div className="docws-source__upload">
@@ -725,7 +780,7 @@ export default function DocumentationWorkspace() {
                   </div>
                 </div>
 
-                <form id="docws-record-form" ref={recordFormRef} className="docws-form" onSubmit={(e) => void handleGenerate(e)} noValidate>
+                <form id="docws-record-form" ref={recordFormRef} className="docws-form" onSubmit={handleGenerate} noValidate>
                   {PIPELINE_RULES.record_fields.map((field) => {
                     const value = record[field.key] ?? "";
                     const err = recordFieldError(field.key);
