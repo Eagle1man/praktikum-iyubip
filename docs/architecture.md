@@ -25,15 +25,15 @@
 | Слой | Модули | Назначение |
 |---|---|---|
 | API | `api/health.py`, `api/models.py`, `api/auth.py`, `api/cases.py`, `api/sessions.py`, `api/vision.py`, `api/documentation.py` | HTTP-эндпоинты FastAPI, валидация входа/выхода через Pydantic-схемы. |
-| Сервисы / доменная логика | `services/case_engine.py`, `services/case_store.py`, `services/scoring.py`, `services/model_registry.py`, `services/audit.py`, `services/documentation_store.py` | Логика сессии, загрузка кейсов из контента, подсчёт score report, реестр моделей, helper аудита (`safe_meta`/`record`), загрузка/валидация учебного контента Слоя 5. |
-| Репозитории | `repositories/sessions.py`, `repositories/users.py`, `repositories/auth.py`, `repositories/audit.py` | Операции с БД. Коммит транзакции выполняет `get_db()` (`db/session.py`), репозитории сами commit не делают. |
+| Сервисы / доменная логика | `services/case_engine.py`, `services/case_store.py`, `services/scoring.py`, `services/model_registry.py`, `services/audit.py`, `services/documentation_store.py`, `services/document_rules.py`, `services/document_parser.py` | Логика сессии, загрузка кейсов из контента, подсчёт score report, реестр моделей, helper аудита (`safe_meta`/`record`), загрузка/валидация учебного контента Слоя 5. |
+| Репозитории | `repositories/sessions.py`, `repositories/users.py`, `repositories/auth.py`, `repositories/audit.py`, `repositories/documents.py` | Операции с БД. Коммит транзакции выполняет `get_db()` (`db/session.py`), репозитории сами commit не делают. |
 | ORM / БД | `db/base.py`, `db/models.py`, `db/session.py` | SQLAlchemy Base, ORM-модели P1, engine/session factory, `init_db()`/`dispose_engine()`. |
 | Core | `core/deps.py`, `core/security.py`, `core/sanitize.py` | Auth-зависимости FastAPI, CSRF, пароль/токены, санитаризация метаданных аудита. |
 | Провайдеры моделей | `providers/base.py`, `providers/mock.py`, `providers/factory.py`, `providers/vision_base.py`, `providers/vision_mock.py`, `providers/vision_factory.py` | Интерфейсы и mock-реализации LLM/Vision; выбор по конфигу. |
 | Конфигурация / сборка приложения | `config.py`, `main.py`, `models/schemas.py`, `models/documentation.py` | Настройки из `.env`, создание FastAPI app, lifespan, подключение роутеров, Pydantic-схемы (в т.ч. контракты Слоя 5). |
 
 Отдельно:
-- `backend/migrations/` + `backend/alembic.ini` — Alembic-миграции (есть начальная миграция `0001_initial.py`).
+- `backend/migrations/` + `backend/alembic.ini` — Alembic-миграции (`0001_initial.py`, `0002_document_sets.py` для `document_sets`, `down_revision=0001_initial`).
 - `content/cases/*.json` — источник кейсов.
 - `frontend/src/` — React + Vite SPA.
 
@@ -92,7 +92,7 @@
 
 Конфигурация: `Settings.database_url` по умолчанию `sqlite+aiosqlite:///.../backend/data/praktikum.db` (`backend/app/config.py`). Для SQLite в `db/session.py` создаётся каталог файла, включается `PRAGMA foreign_keys=ON`, `expire_on_commit=False`.
 
-Инициализация: `init_db()` в lifespan (`main.py`) вызывает `Base.metadata.create_all` (`db/session.py`). Alembic настроен (`backend/alembic.ini`, `backend/migrations/env.py`) и содержит начальную миграцию `backend/migrations/versions/0001_initial.py`; фактическая авто-миграция при старте приложения через Alembic в коде не вызывается.
+Инициализация: `init_db()` в lifespan (`main.py`) вызывает `Base.metadata.create_all` (`db/session.py`). Alembic настроен (`backend/alembic.ini`, `backend/migrations/env.py`) и содержит начальную миграцию `backend/migrations/versions/0001_initial.py` и `0002_document_sets.py` (`0002_document_sets`, `down_revision=0001_initial`); фактическая авто-миграция при старте приложения через Alembic в коде не вызывается.
 
 Таблицы (ORM: `backend/app/db/models.py`, контракт: `docs/plan/P1_CONTRACT.md`):
 
@@ -107,6 +107,7 @@
 | `score_reports` | Итоговый score report | `session_id` FK -> `sessions` CASCADE, unique; `payload` JSON, `created_at`. |
 | `audit_events` | Аудит действий | `actor_id/role`, `event_type`, `object_type/object_id`, `ip`, `meta` JSON, `created_at`; индексы по времени и объекту. |
 | `teacher_students` | Связь teacher-student для scope | составной PK (`teacher_id`, `student_id`), FK -> `users`. |
+| `document_sets` | Комплекты документов рабочего стола (Слой 5) | `id` PK, `owner_id` FK -> `users` (CASCADE), `title`, `status` (`draft/reviewed/approved`), `source_kind`, `source_filename`, `source_text`, `record` JSON, `forms` JSON, `approved_at/approved_by_user_id` (FK `users`)/`approved_by_name/approved_by_role/sign_comment`, `created_at/updated_at`, `version`; индексы `ix_document_sets_owner_id`, `ix_document_sets_created_at`. |
 
 Особенности реализации:
 - Порядок сообщений восстанавливается по `seq` (`SessionRepository.load/add_message`).
@@ -146,22 +147,32 @@
 
 ### 7.1. Слой 5 — «Автоматизация медицинской документации»
 
-Источник контента (канон): `content/documentation/` (контракт: `content/documentation/SCHEMA.md`).
-- `content/documentation/principles.json` — обзор/принципы (классы, слои, стек-кандидаты, профили, приоритеты, дорожная карта, роли, риски, метрики, FAQ, демонстрационный конвейер).
-- `content/documentation/forms/*.json` — каталог форм (каждый файл — массив форм).
+Исходный контент: `content/documentation/` (схема: `content/documentation/SCHEMA.md`, правила рабочего контура: `content/documentation/pipeline_rules.json`).
+- `content/documentation/principles.json` — обзор/принципы (классы, слои, стек-кандидаты, профили, приоритеты, дорожная карта, роли, риски, метрики, FAQ, демонстрационный пайплайн).
+- `content/documentation/forms/*.json` — каталог форм (справочник).
+- `content/documentation/pipeline_rules.json` — единый rules-first источник для рабочего стола (поля записи, лимиты, 5 шаблонов, transforms, disclaimer).
 
-Поток данных:
-- `content/documentation/` → загрузчик/валидация `backend/app/services/documentation_store.py` + Pydantic-схемы `backend/app/models/documentation.py` → публичный API `GET /api/documentation` (`backend/app/api/documentation.py`, без auth/CSRF).
-- Demo-проекция: `scripts/sync_demo_documentation.mjs` читает канон и генерирует `frontend/src/api/generated-documentation.json` → `frontend/src/api/demo.ts` возвращает payload в demo-режиме → `frontend/src/api/client.ts` (`getDocumentation()` берёт данные из generated JSON при `VITE_DEMO_MODE=true`, иначе вызывает `/api/documentation`).
-- Frontend: страница `/documentation` (lazy-route, `frontend/src/pages/Documentation.tsx`) + промо-блок на лендинге; в demo-режиме страница работает от локальной проекции.
+Поток данных (режим ВМ/backend):
+- `файл/ручная запись` → `POST /api/documents/parse` (`backend/app/api/documents.py`) → `services/document_parser.py` (TXT/MD/CSV/JSON/DOCX/PDF-text best-effort, лимиты, без OCR) → предложения `suggested/matches/missing_required/warnings`.
+- `POST/GET /api/documents/sets`, `GET/PATCH /api/documents/sets/{set_id}`, `POST /api/documents/sets/{set_id}/approve` → `services/document_rules.py` (нормализация записи, детерминированная генерация 5 форм по `pipeline_rules.json`, статусы `filled/requires_verification`) → `repositories/documents.py` → таблица `document_sets` (SQLite по умолчанию). `GET /api/documents/sets/{set_id}/export` → HTML с экранированием, дисклеймер, водяной знак статуса, блок подписи (7 маршрутов всего).
 
-Принципы модуля:
-- Local only, без внешних сервисов; не добавлять новые зависимости/CDN для этого контура.
-- Контент только учебный (не нормативный источник, не медицинская рекомендация); реальные ПДн не используются.
-- Все данные помечены как требующие проверки (`requires_verification: true`, пометки «ТРЕБУЕТ ПРОВЕРКИ» в контенте/метаданных).
-- ИИ формирует черновик; человек проверяет и принимает решение. Система не является медицинским изделием.
+Поток данных (demo, `VITE_DEMO_MODE=true`):
+- `frontend/src/api/client.ts` переключает documents-функции на `frontend/src/api/documentDemo.ts` + `frontend/src/api/documentEngine.ts` (тот же контракт правил/генерации/валидации/HTML-экспорта в браузере).
+- Комплекты хранятся в localStorage (`praktikum.documentSets.v1`); разбор только TXT/MD/CSV/JSON; DOCX/PDF недоступны и направляют на VM/backend.
+- `scripts/sync_demo_documentation.mjs` синхронизирует `pipeline_rules.json` → `frontend/src/api/generated-pipeline-rules.json` (и справочный `generated-documentation.json`).
 
-Примечание по frontend-оболочке: актуальный UI — v2 «Клиническая бумага» (светлая горизонтальная шапка `.app-header`, `shell-rail` удалён); описание — в `docs/UI_V2.md`.
+Компоненты:
+- Backend: `backend/app/api/documents.py`, `backend/app/models/documents.py`, `backend/app/repositories/documents.py`, `backend/app/services/document_rules.py`, `backend/app/services/document_parser.py`, `backend/app/db/models.py` (`DocumentSetRow`), `backend/migrations/versions/0002_document_sets.py`, подключение router в `backend/app/main.py` (protected: auth + CSRF).
+- Frontend: `frontend/src/pages/Documentation.tsx` (оболочка-вкладки «Рабочий стол»/«Справочник»), `DocumentationWorkspace.tsx/.css` (`.docws-*`), `DocumentationReference.tsx`, `frontend/src/api/documentEngine.ts`, `frontend/src/api/documentDemo.ts`, `frontend/src/api/client.ts`, типы в `frontend/src/types.ts`.
+- Справочный слой (ADR-0011) сохранён: `GET /api/documentation` (`services/documentation_store.py`, `models/documentation.py`, `api/documentation.py`) отдаёт обзор/каталог форм.
+
+Принципы/ограничения:
+- Local only, без облачных LLM/OCR/API; локальная LLM не обязательна и в текущем MVP не подключена (провайдеры mock). Будущее подключение — только через `LLMProvider`/`.env`.
+- Контент и генерация учебные: не медицинское изделие, не диагноз, не автоподпись. Человек проверяет, правит и подтверждает.
+- Пустые/неоднозначные/фиксированные учебные значения помечаются `ТРЕБУЕТ ПРОВЕРКИ` (`requires_verification`); approve блокируется до явного подтверждения.
+- OCR/сканы не подключены; PDF — только текстовый слой best-effort.
+- Audit хранит только метаданные действий (без текста документов/ПДн); доступ к комплектам owner/admin, чужой/нет → 404.
+- PII/реальные медданные в демо/тестах не используются; retention/backup — решение владельца (D10).
 
 ## 8. Аутентификация и роли
 
@@ -182,6 +193,7 @@
 | `GET /api/health` | public | Состояние backend, режим провайдеров, models_count, DB check (`SELECT 1` с таймаутом 1с). |
 | `GET /api/models` | public | Реестр моделей (`services/model_registry.py`). |
 | `GET /api/documentation` | public | Учебный контент Слоя 5 «Автоматизация медицинской документации» (`services/documentation_store.py`, `content/documentation/`). |
+| `POST /api/documents/parse`, `POST/GET /api/documents/sets`, `GET/PATCH /api/documents/sets/{set_id}`, `POST /api/documents/sets/{set_id}/approve`, `GET /api/documents/sets/{set_id}/export` | protected (`get_current_user` + `verify_csrf`) | Рабочий стол документов (7 маршрутов): разбор файла, создание/список/чтение/правка комплекта, явное подтверждение человеком, HTML-экспорт. |
 | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` | login public; logout/me требуют auth; logout требует CSRF | Аутентификация и текущий пользователь. |
 | `GET /api/cases`, `GET /api/cases/{case_id}` | protected (`get_current_user` + `verify_csrf`) | Список/карточка кейса (публичная проекция). |
 | `POST /api/sessions/start`, `GET /api/sessions/{session_id}`, `POST /api/sessions/{session_id}/message`, `POST /api/sessions/{session_id}/action`, `POST /api/sessions/{session_id}/debrief` | protected + ownership check в handlers | Жизненный цикл учебной сессии и debrief. |

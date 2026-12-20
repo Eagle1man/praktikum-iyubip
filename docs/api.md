@@ -81,24 +81,41 @@
 | `POST /api/sessions/{session_id}/action` | да | владелец сессии |
 | `POST /api/sessions/{session_id}/debrief` | да | владелец, teacher по связи `teacher_students`, admin |
 | `POST /api/vision/analyze` | да | аутентифицированный пользователь; лимиты/rate limit — не входит в P1 |
+| `POST /api/documents/parse` | да | аутентифицированный пользователь; CSRF обязателен (protected router) |
+| `POST /api/documents/sets` | да | `owner = current user`; CSRF обязателен |
+| `GET /api/documents/sets` | да | список своих комплектов (owner) |
+| `GET /api/documents/sets/{set_id}` | да | владелец или admin; чужой/нет → 404 |
+| `PATCH /api/documents/sets/{set_id}` | да | владелец или admin; approved → 409; CSRF обязателен |
+| `POST /api/documents/sets/{set_id}/approve` | да | владелец или admin; явное подтверждение человеком; CSRF обязателен |
+| `GET /api/documents/sets/{set_id}/export` | да | владелец или admin; HTML-экспорт (печать/PDF через браузер) |
 
 Примечание: `POST /api/auth/logout`, `POST /api/sessions/*/message|action|debrief` и другие state-changing вызовы требуют заголовок `X-CSRF-Token` (кроме `/api/auth/login`).
 
-## Сводка эндпоинтов (11)
+## Сводка эндпоинтов (18)
 
-| Метод | Путь | Тег | Назначение | Response model (код) | Доступ (P1, контракт) |
+| Метод | Путь | Тег | Назначение | Response model (фактически) | Доступ (P1, контракт) |
 |---|---|---|---|---|---|
-| GET | `/api/health` | health | Проверка состояния сервиса и выбранных провайдеров | `dict[str, object]` (без `response_model`) | публичный |
-| GET | `/api/cases` | cases | Список кейсов (публичная краткая карточка) | `list[CaseSummary]` | auth |
+| GET | `/api/health` | health | Проверка состояния сервиса и привязки провайдеров | `dict[str, object]` (без `response_model`) | публичный |
+| GET | `/api/cases` | cases | Список кейсов (публичная карточка выдача) | `list[CaseSummary]` | auth |
 | GET | `/api/cases/{case_id}` | cases | Публичная карточка кейса для студента | `CasePublic` | auth + scope |
 | POST | `/api/sessions/start` | sessions | Создать учебную сессию по кейсу | `SessionState` | auth (owner=self) |
 | GET | `/api/sessions/{session_id}` | sessions | Получить текущее состояние сессии | `SessionState` | auth + owner/teacher_can_view |
-| POST | `/api/sessions/{session_id}/message` | sessions | Отправить сообщение студента, получить ответ пациента | `SessionState` | auth + owner |
-| POST | `/api/sessions/{session_id}/action` | sessions | Зафиксировать действие студента в сценарии | `SessionState` | auth + owner |
-| POST | `/api/sessions/{session_id}/debrief` | sessions | Завершить сессию и получить черновой разбор/оценку | `ScoreReport` | auth + owner |
-| GET | `/api/models` | models | Реестр моделей/провайдеров (каталог) | `list[ModelInfo]` | публичный |
-| GET | `/api/documentation` | documentation | Учебный контент модуля «Автоматизация медицинской документации» (Слой 5) | `DocumentationPayload` | публичный |
+| POST | `/api/sessions/{session_id}/message` | sessions | Отправить сообщение студенту, получить ответ пациента | `SessionState` | auth + owner |
+| POST | `/api/sessions/{session_id}/action` | sessions | Зафиксировать действие студента и реакцию | `SessionState` | auth + owner |
+| POST | `/api/sessions/{session_id}/debrief` | sessions | Завершить кейс и получить черновой разбор/оценку | `ScoreReport` | auth + owner |
+| GET | `/api/models` | models | Реестр моделей/провайдеров (метаданные) | `list[ModelInfo]` | публичный |
+| GET | `/api/documentation` | documentation | Учебный контент слоя «Автоматизация медицинской документации» (слой 5) | `DocumentationPayload` | публичный |
+| POST | `/api/documents/parse` | documents | Разобрать файл, извлечь текст и предложить значения полей записи | `DocumentParseResult` | auth + owner (CSRF) |
+| POST | `/api/documents/sets` | documents | Создать комплект черновиков из записи (5 форм) | `DocumentSet` | auth + owner (CSRF) |
+| GET | `/api/documents/sets` | documents | Список комплектов текущего пользователя | `DocumentSetList {items: DocumentSetSummary[]}` | auth + owner |
+| GET | `/api/documents/sets/{set_id}` | documents | Получить комплект | `DocumentSet` | auth + owner/admin |
+| PATCH | `/api/documents/sets/{set_id}` | documents | Сохранить правки форм (поля/проверено/комментарии) | `DocumentSet` | auth + owner (CSRF) |
+| POST | `/api/documents/sets/{set_id}/approve` | documents | Подтвердить комплект человеком (подпись специалиста) | `DocumentSet` | auth + owner (CSRF) |
+| GET | `/api/documents/sets/{set_id}/export` | documents | Экспорт комплекта в HTML (печать/PDF через браузер) | `text/html` | auth + owner/admin |
 | POST | `/api/vision/analyze` | vision | Предварительный VQA-ответ по учебному изображению | `VisionResult` | auth |
+
+---
+
 ---
 
 ## 1. Health
@@ -895,7 +912,141 @@ curl -s http://127.0.0.1:8000/api/documentation
 
 ---
 
-### Что отдаёт `CasePublic`
+
+## 7. Документы — рабочий стол (Слой 5)
+
+Назначение: локальный учебный контур «файл или ручная запись -> разбор/проверка -> черновики 5 связанных форм -> правка/проверка человеком -> явное подтверждение специалистом -> печать/PDF (браузер) и экспорт HTML». Это учебный инструмент, не медицинское изделие и не автоподпись.
+
+Аутентификация/доступ:
+- Все endpoints `/api/documents/*` защищены router-level зависимостями `get_current_user` + `verify_csrf` (см. `backend/app/main.py`).
+- Доступ к комплекту: владелец (`owner_id`) или `admin`. Чужой/несуществующий комплект возвращает `404` «Комплект документов не найден.» (без раскрытия существования).
+- Audit (без содержимого документов/ПДн): `documents.create` (`meta={status, forms_count, source_kind}`), `documents.update` (`meta={status, version}`), `documents.approve` (`meta={status, forms_count}`).
+- `GET /api/documentation` (раздел 6) остаётся публичным справочным endpoint.
+
+Демо-режим (frontend, `VITE_DEMO_MODE=true`): backend не вызывается; функции `parseDocumentFile/listDocumentSets/getDocumentSet/createDocumentSet/updateDocumentSet/approveDocumentSet/exportDocumentSet` в `frontend/src/api/client.ts` переключаются на `frontend/src/api/documentDemo.ts` + `frontend/src/api/documentEngine.ts`; данные комплектов хранятся в localStorage браузера (`praktikum.documentSets.v1`); разбор поддерживает только TXT/MD/CSV/JSON; DOCX/PDF в demo недоступны (направление на режим ВМ/backend). Auth/CSRF в demo нет.
+
+### Сводка
+
+| Метод | Путь | Тело | Ответ | Назначение |
+|---|---|---|---|---|
+| POST | `/api/documents/parse` | multipart `file` | `DocumentParseResult` | Разобрать загруженный файл и предложить значения полей записи |
+| POST | `/api/documents/sets` | `DocumentSetCreate` (JSON) | `DocumentSet` | Создать и сохранить комплект из 5 черновиков |
+| GET | `/api/documents/sets` | - | `DocumentSetList {items: DocumentSetSummary[]}` | Список своих комплектов (`updated_at desc`) |
+| GET | `/api/documents/sets/{set_id}` | - | `DocumentSet` | Получить комплект |
+| PATCH | `/api/documents/sets/{set_id}` | `DocumentSetUpdate` (JSON) | `DocumentSet` | Сохранить правки форм/полей/отметок проверки |
+| POST | `/api/documents/sets/{set_id}/approve` | `DocumentSetApprove` (JSON) | `DocumentSet` | Явное подтверждение специалистом (подпись человеком) |
+| GET | `/api/documents/sets/{set_id}/export` | - | `text/html` | HTML для печати/«Сохранить как PDF» |
+
+### Общие типы
+
+`DocumentRecord` (ключи из `content/documentation/pipeline_rules.json` / `record_fields`): `event_date`, `patient_label`, `age`, `sex`, `event_type`, `vaccine_name`, `series`, `dose`, `specialist`. Обязательные: `event_date`, `patient_label`, `event_type`, `vaccine_name`, `specialist`. `event_type` ∈ {`Профилактическая прививка`, `Осмотр/наблюдение`}. `sex` ∈ {`""`, `Женский`, `Мужской`}. `event_date` нормализуется в ISO (`YYYY-MM-DD`), допускаются вводы ISO/`DD.MM.YYYY`/`D.M.YYYY`/`DD/MM/YYYY`.
+
+`DocumentSetStatus`: `draft` | `reviewed` | `approved`. `DocumentSourceKind`: `manual` | `upload`. `DocumentFieldStatus`: `filled` | `requires_verification`.
+
+`DocumentDraftField`: `key`, `label`, `value`, `status`, `source_note`, `required`, `human_checked`, `comment`.
+`DocumentDraftForm`: `id`, `code`, `title`, `note`, `reviewed`, `fields[]`.
+`DocumentSetSummary`: `id`, `title`, `status`, `source_kind`, `source_filename`, `created_at`, `updated_at`, `approved_at`, `approved_by_name`, `forms_count`, `patient_label`, `event_date`.
+`DocumentSet`: поля summary + `source_text`, `record`, `forms[]`, `approved_by_role`, `sign_comment`, `version`.
+
+### POST /api/documents/parse
+
+Разбор файла без сохранения комплекта. Тело: `multipart/form-data`, поле `file`.
+
+Ответ 200 (`DocumentParseResult`): `filename`, `extension`, `text_length`, `extracted_text`, `truncated` (true если текст обрезан до 20000 символов), `suggested` (record-словарь), `matches[]` (`key,label,value,evidence`), `missing_required[]` (labels обязательных полей), `warnings[]`.
+
+Ограничения/форматы: TXT/MD/CSV/JSON (UTF-8/CP1251), DOCX (stdlib zip+XML), PDF — best-effort текстовый слой (pypdf при наличии, иначе простая эвристика; без OCR). Лимиты: 1 МБ, 20000 символов. PDF — до 20 страниц; DOCX — ограничение распакованного XML.
+
+Ошибки: `400` (пустой файл), `401` (нет сессии), `403` (нет доступа/CSRF), `413` (файл > 1 МБ), `415` (неподдерживаемый формат), `422` (нечитаемый/битый DOCX/PDF/кодировка, ошибка извлечения).
+
+Пример:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/documents/parse \
+  -H "X-CSRF-Token: <csrf>" \
+  -b cookies.txt \
+  -F "file=@./record.txt;type=text/plain"
+```
+
+### POST /api/documents/sets
+
+Создаёт комплект из 5 черновиков по правилам `pipeline_rules.json`, сохраняет в `document_sets`, статус `draft`, version `1`.
+
+Тело (`DocumentSetCreate`): `title?` (пустая строка -> автозаголовок `Комплект от DD.MM.YYYY — <patient_label>`), `record` (DocumentRecordInput), `source_kind` (`manual|upload`), `source_filename?`, `source_text?` (для `manual` очищаются; для `upload` filename нормализуется до basename, source_text обрезается по лимиту).
+
+Ответ 200: `DocumentSet`.
+
+Ошибки: `401/403`, `422` (ошибка валидации payload/record; например невалидная дата, неизвестный `event_type/sex`, пустые обязательные поля).
+
+Пример:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/documents/sets \
+  -H "Content-Type: application/json" \
+  -H "X-CSRF-Token: <csrf>" \
+  -b cookies.txt \
+  -d "{\"title\":\"\",\"source_kind\":\"manual\",\"record\":{\"event_date\":\"2026-01-15\",\"patient_label\":\"учебный пациент-01\",\"age\":\"7 лет\",\"sex\":\"Мужской\",\"event_type\":\"Профилактическая прививка\",\"vaccine_name\":\"учебная вакцина А\",\"series\":\"АБ-001\",\"dose\":\"0.5 мл\",\"specialist\":\"врач (учебно)\"}}"
+```
+
+### GET /api/documents/sets
+
+Возвращает список комплектов текущего пользователя (`owner_id = current user`), сортировка `updated_at desc, created_at desc`.
+
+Ответ 200: `{"items": [DocumentSetSummary, ...]}`.
+
+Ошибки: `401/403`.
+
+### GET /api/documents/sets/{set_id}
+
+Возвращает комплект. Доступ: владелец или admin.
+
+Ответ 200: `DocumentSet`. Ошибки: `401/403`, `404` (`"Комплект документов не найден."` для чужого/несуществующего).
+
+### PATCH /api/documents/sets/{set_id}
+
+Сохраняет правки черновика. Для approved-комплекта изменения запрещены.
+
+Тело (`DocumentSetUpdate`): `title?`, `forms?` (если передан — полный список форм в том же составе). `forms[]`: `{id, reviewed, fields:[{key, value, human_checked, comment}]}`. Состав/порядок форм и ключей полей должны совпадать с текущим комплектом (иначе `422`).
+
+Поведение: обновляются `value/human_checked/comment/reviewed`; статус пересчитывается (`reviewed`, если все формы reviewed, иначе `draft`); `version` увеличивается на 1; `updated_at` обновляется.
+
+Ошибки: `401/403`, `404`, `409` (`"Комплект подписан специалистом; изменение запрещено."`), `422` (пустой title, несовпадение состава форм/полей, дубли id/key).
+
+### POST /api/documents/sets/{set_id}/approve
+
+Явное подтверждение специалистом. Автоматическая подпись запрещена.
+
+Тело (`DocumentSetApprove`): `confirm` (bool), `signer_name` (min 2), `signer_role` (min 2), `comment?`.
+
+Проверки (ошибка `409`): `"Комплект уже подписан специалистом."`; `"Подтверждение специалиста обязательно: автоматическая подпись запрещена."` (`confirm != true`); `"Не все формы отмечены как проверенные специалистом."`; `"Есть поля «ТРЕБУЕТ ПРОВЕРКИ» без подтверждения специалистом."` (для полей с `status=requires_verification` или пустым `value` нужен `human_checked=true`); `"Для пустых полей укажите комментарий специалиста."` (пустое значение требует comment).
+
+Успех: `status=approved`, `approved_at/by_name/by_role/sign_comment` заполнены, `version+1`, audit `documents.approve`.
+
+Ошибки: `400/422` (валидация тела), `401/403`, `404`, `409` (конфликт состояния/проверок).
+
+Пример:
+
+```bash
+curl -s -X POST http://127.0.0.1:8000/api/documents/sets/<SET_ID>/approve \
+  -H "Content-Type: application/json" \
+  -H "X-CSRF-Token: <csrf>" \
+  -b cookies.txt \
+  -d "{\"confirm\":true,\"signer_name\":\"Иванов И.И. (учебно)\",\"signer_role\":\"врач (учебная роль)\",\"comment\":\"Проверено в учебном контуре\"}"
+```
+
+### GET /api/documents/sets/{set_id}/export
+
+Возвращает HTML-представление комплекта для печати/сохранения в PDF средствами браузера. Доступен владельцу/admin для любого статуса.
+
+Ответ 200: `text/html; charset=utf-8`, `Content-Disposition: inline; filename="document-set-{id}.html"`. Содержит дисклеймер («Не медицинское изделие», «ТРЕБУЕТ ПРОВЕРКИ»), запись, 5 форм, водяной знак статуса и блок подписи; пользовательские значения экранируются.
+
+Ошибки: `401/403`, `404`.
+
+### Таблица БД и миграция
+
+`document_sets` (ORM: `DocumentSetRow`, миграция `0002_document_sets`, `down_revision=0001_initial`): `id` (String(36), PK), `owner_id` (FK users.id, CASCADE), `title` (String(200)), `status` (String(20)), `source_kind` (String(20)), `source_filename` (String(255), nullable), `source_text` (Text, nullable), `record` (JSON), `forms` (JSON), `approved_at` (DateTime tz, nullable), `approved_by_user_id` (FK users.id, nullable), `approved_by_name` (String(200)), `approved_by_role` (String(100)), `sign_comment` (Text), `created_at/updated_at` (DateTime tz), `version` (Integer). Индексы: `ix_document_sets_owner_id`, `ix_document_sets_created_at`.
+
+Ограничение совместимости: только JSON/String/DateTime(timezone=True), без PostgreSQL-специфичных типов (см. AGENTS.md).
+## Что отдаёт `CasePublic`
 
 `GET /api/cases/{case_id}` возвращает `CasePublic` (сборка в `backend/app/services/case_store.py::to_public()`), содержащий только:
 

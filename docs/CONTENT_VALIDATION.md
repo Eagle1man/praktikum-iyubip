@@ -214,11 +214,12 @@ backend\.venv\Scripts\python.exe scripts\validate_documentation.py
 
 Что проверяет `scripts/validate_documentation.py`:
 
-- все `*.json` в `content/documentation/` читаются как UTF-8 без BOM (BOM/не-UTF-8 = ошибка);
+- все `*.json` в `content/documentation/` читаются как UTF-8 без BOM (BOM/не-UTF-8 = ошибка), включая `pipeline_rules.json`;
 - загружает контент через `load_documentation()` (`backend/app/services/documentation_store.py`) — то есть валидация совпадает с тем, что реально отдаёт `GET /api/documentation`: схема Pydantic (`DocumentationOverview`/`DocumentationForm`), структура, уникальность `id` форм;
 - у каждой формы `source_note` содержит пометку «ТРЕБУЕТ ПРОВЕРКИ»;
 - в `overview.pipeline.forms` присутствуют ожидаемые коды `112/у`, `156/у-93`, `064/у`, а также журнал МИБП и форма № 5 (по конвейеру «одна запись → формы»);
-- печатает статистику: `schema_version`, число классов/слоёв, число кандидатов стека, число форм и уникальных `id`, распределение по классам (`document_class`) и по типам (`setting`).
+- загружает `content/documentation/pipeline_rules.json` через backend-валидатор правил (`load_document_rules()` + `clear_document_rules_cache()` из `backend/app/services/document_rules.py`) и дополнительно проверяет инварианты контента (см. 7.1.1);
+- печатает статистику: `schema_version`, число классов/слоёв, число кандидатов стека, число форм и уникальных `id`, распределение по классам (`document_class`) и по типам (`setting`), а также сводку по `pipeline_rules.json`.
 
 Коды возврата:
 
@@ -226,19 +227,44 @@ backend\.venv\Scripts\python.exe scripts\validate_documentation.py
 |---:|---|
 | `0` | PASS — контент валиден |
 | `1` | FAIL — есть ошибки валидации/структуры/проверок |
-| `2` | FAIL — не удалось импортировать backend-загрузчик (запускать интерпретатором backend venv) |
+| `2` | FAIL — не удалось импортировать backend-загрузчик/валидатор правил (запускать интерпретатором backend venv) |
 
-Ожидаемый результат на текущем составе контента (55 форм в 6 файлах форм):
+Ожидаемый результат на текущем составе контента (55 форм в 6 файлах форм, 5 шаблонов конвейера):
 
 ```text
-Принципы: schema_version=1, классов=3, слоёв=5, стек=<N> кандидатов (все не подключены)
+Принципы: schema_version=1, классов=3, слоёв=5, стек=11 кандидатов (все не подключены)
 Форм: 55 (уникальных id: 55)
 По классам: {'A': 10, 'B': 20, 'C': 25}
 По типам: {'children': 7, 'emergency': 3, 'inpatient': 9, 'outpatient': 19, 'preventive': 4, 'primary_care': 5, 'statistics': 8}
+Правила конвейера: templates=5, record_fields=9, transforms=date_ru/join_series_dose/year_ru, лимиты=1 МиБ/20000 символов
+pipeline_rules.json проверен
 Статус: PASS
 ```
 
 (Точное распределение по типам и число кандидатов стека выводит сам скрипт; контрольные значения: 55 форм, A=10, B=20, C=25, 6 файлов форм в `content/documentation/forms/`. Четыре дополнительные учебные карточки (`031/у`, журнал беременных, учёт родов на дому, отчёт № 35 канцер-регистра) описаны в `forms/supplementary.json` как описательные коды/учебные карточки без детализации полей; у всех `requires_verification: true`, в `source_note` — пометка «ТРЕБУЕТ ПРОВЕРКИ».)
+
+### 7.1.1. Проверка `pipeline_rules.json`
+
+`content/documentation/pipeline_rules.json` — единый источник правил конвейера «одна учебная запись → 5 форм». Его копия для frontend-demo синхронизируется в `frontend/src/api/generated-pipeline-rules.json` командой `node scripts/sync_demo_documentation.mjs` (проверка актуальности — `node scripts/sync_demo_documentation.mjs --check`).
+
+Что проверяет `scripts/validate_documentation.py` для `pipeline_rules.json`:
+
+- файл читается как UTF-8 без BOM (общая проверка `content/documentation/**/*.json`);
+- backend-валидатор правил (`load_document_rules()` / `clear_document_rules_cache()`, `DocumentRulesError`) подтверждает структуру и базовые инварианты;
+- `schema_version == 1`;
+- `disclaimer` непустой и содержит «Не медицинское изделие» и «ТРЕБУЕТ ПРОВЕРКИ»;
+- `limits.max_source_chars` и `limits.max_upload_bytes` — положительные целые числа разумного диапазона (> 0 и ≤ 10 000 000);
+- `record_fields`: не меньше 5 полей (текущий состав: 9), ключи уникальны и соответствуют `^[a-z0-9_]+$`, `type ∈ {text,date,select}`, `label` непустой; для `select` есть непустой список `options`; обязательные поля (`required=true`) включают `event_date`, `patient_label`, `event_type`, `vaccine_name`, `specialist`;
+- `templates`: ровно 5 шаблонов, `id`/`code` уникальны, `title`/`note` непустые, `fields` непустые; ключи полей внутри шаблона уникальны;
+- для каждого поля шаблона: либо `fixed_value` (непустая строка; `fixed_status ∈ {None,"requires_verification"}`; одновременно с `fixed_value` не задаётся `source`/`transform`), либо `source` (может быть пустым — поле заполняет специалист; если непустой — ключ из `record_fields` или специальное `series+dose` с `transform == "join_series_dose"`); `transform ∈ {None,"date_ru","year_ru","join_series_dose"}`; `source_note` в правилах не задаётся (генерируется кодом);
+- коды шаблонов `pipeline_rules.json` соответствуют кодам `principles.json.pipeline.forms` (сравнение нормализованное по пробелам/регистру; расхождение = FAIL, чтобы ловить рассинхрон контента).
+
+Команды:
+
+```powershell
+backend\.venv\Scripts\python.exe scripts\validate_documentation.py
+node scripts/sync_demo_documentation.mjs --check
+```
 
 ### 7.2. Актуальность demo-проекции
 
@@ -258,20 +284,21 @@ node scripts/sync_demo_documentation.mjs
 
 - читает `content/documentation/principles.json` и `content/documentation/forms/*.json` (файлы форм по имени, порядок форм внутри файла сохраняется);
 - проверяет базовую структуру payload (наличие обязательных разделов/полей, `schema_version=1`, `requires_verification` у meta, массивы/объекты на ожидаемых местах) и уникальность `id` форм;
-- генерирует `frontend/src/api/generated-documentation.json` (`{ overview, forms }`) — источник для demo-режима (`VITE_DEMO_MODE=true`);
-- в режиме `--check` сравнивает сгенерированный JSON с текущим файлом и завершается ошибкой при расхождении.
+- читает `content/documentation/pipeline_rules.json` и проверяет его базовую структуру (объект, `schema_version=1`, disclaimer, limits, `record_fields`, 5 шаблонов);
+- генерирует `frontend/src/api/generated-documentation.json` (`{ overview, forms }`) и `frontend/src/api/generated-pipeline-rules.json` — источники для demo-режима (`VITE_DEMO_MODE=true`);
+- в режиме `--check` сравнивает сгенерированные JSON с текущими файлами и завершается ошибкой при расхождении.
 
 Коды возврата:
 
 | Код | Значение |
 |---:|---|
-| `0` | OK — проекция актуальна (`--check`) или файл успешно сгенерирован |
-| `1` | Ошибка — нет файлов/структуры, некорректный JSON, дубликат `id`, либо `generated-documentation.json` устарел/отсутствует при `--check` |
+| `0` | OK — проекции актуальны (`--check`) или файлы успешно сгенерированы |
+| `1` | Ошибка — нет файлов/структуры, некорректный JSON, дубликат `id`, либо `generated-documentation.json` / `generated-pipeline-rules.json` устарел/отсутствует при `--check` |
 
 Ожидаемый вывод при актуальной проекции (текущий состав контента):
 
 ```text
-[sync_demo_documentation] OK: 55 форм из 6 файлов, payload актуален (frontend/src/api/generated-documentation.json).
+[sync_demo_documentation] OK: 55 форм из 6 файлов, payload синхронен (frontend\src\api\generated-documentation.json), pipeline rules синхронен (frontend\src\api\generated-pipeline-rules.json).
 ```
 
-Примечание: скрипт синхронизации выполняет базовую структурную проверку; нормативной проверкой контракта Слоя 5 остаётся `scripts/validate_documentation.py` (Pydantic-схемы backend).
+Примечание: скрипт синхронизации выполняет базовую структурную проверку; нормативной проверкой контракта Слоя 5 и правил конвейера остаётся `scripts/validate_documentation.py` (Pydantic/backend-валидация).

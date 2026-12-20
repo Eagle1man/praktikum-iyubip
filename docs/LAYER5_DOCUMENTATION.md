@@ -1,6 +1,6 @@
 # Слой 5. Автоматизация медицинской документации
 
-Документ описывает реализацию учебного модуля «Автоматизация медицинской документации» для проекта «ПрактикУМ» (медицинский колледж ИУБИП).
+Документ описывает реализацию учебного модуля «Автоматизация медицинской документации» для проекта «ПрактикУМ» (медицинский колледж ИУБИП). Модуль включает рабочий учебный кабинет документов (рабочий стол) и справочник по автоматизации форм; подробности рабочего стола — в [docs/DOCUMENTS_WORKSPACE.md](DOCUMENTS_WORKSPACE.md).
 
 ## Оглавление
 
@@ -16,16 +16,18 @@
 
 ## 1. Назначение и границы
 
-**Цель слоя:** показать учебную модель автоматизации медицинской документации — как одна условная запись события помогает собрать черновики связанных форм, где автоматизация уместна, а где решение остаётся за человеком.
+**Цель слоя:** показать учебную модель автоматизации медицинской документации — как одна условная запись события помогает собрать черновики связанных форм, где автоматизация уместна, а где решение остаётся за человеком. На странице `/documentation` это реализовано как рабочий кабинет (загрузка/ручная запись → разбор → 5 черновиков → проверка/правка → подтверждение человеком → печать/HTML) и как справочник (принципы, классы A/B/C, каталог форм).
 
 | Аспект | Граница / правило |
 |---|---|
 | Статус | Учебная симуляция. **Не медицинское изделие.** Не ставит диагноз, не назначает лечение, не принимает клинических решений. |
-| Роль ИИ | ИИ готовит черновик/подсказку. Человек проверяет, редактирует и подписывает. Автоподписи нет. |
+| Роль ИИ | ИИ/автозаполнение готовит черновик/подсказку. Человек проверяет, редактирует и подписывает. Автоподписи нет. |
 | Маркер проверки | Все сведения, выводы, метрики, номера/редакции форм и примеры помечены как требующие проверки: **«ТРЕБУЕТ ПРОВЕРКИ»** / `requires_verification: true`. |
 | Источник данных | Входной учебный конспект владельца (не нормативный источник, не медицинская рекомендация). |
-| Данные | Только учебные/условные данные. Реальные персональные данные в контент не попадают; клинические дозировки не приводятся. |
+| Данные | Только учебные/условные/обезличенные данные. Реальные персональные данные в контент и рабочий стол не вводятся; клинические дозировки не приводятся. |
 | Контур | Локальный/on-prem. Без облачных сервисов, без CDN, без внешних API для данных модуля. |
+| Автозаполнение | Локальная LLM для рабочего стола в MVP не подключена: разбор и черновики строятся детерминированными правилами (`pipeline_rules.json`), провайдер моделей — mock. |
+| Файлы | PDF обрабатывается только по текстовому слою (best-effort); сканы/OCR не подключены. В demo парсер поддерживает TXT/MD/CSV/JSON; DOCX/PDF — на ВМ через backend. |
 
 В интерфейсе и в данных модуля всегда присутствует дисклеймер о учебном характере и необходимости проверки специалистом (`meta.disclaimer`, баннер на странице, примечание в футере страницы, дисклеймер promo-секции на лендинге).
 
@@ -37,7 +39,8 @@
 
 | Файл | Назначение |
 |---|---|
-| `content/documentation/principles.json` | Обзор модуля: meta, классы, слои, код vs модель, стек кандидатов, профили, приоритеты, дорожная карта, роли, риски, метрики, FAQ, демонстрационный конвейер «одна запись → формы». |
+| `content/documentation/principles.json` | Обзор/справочник модуля: meta, классы, слои, код vs модель, стек кандидатов, профили, приоритеты, дорожная карта, роли, риски, метрики, FAQ, демонстрационный конвейер «одна запись → формы». |
+| `content/documentation/pipeline_rules.json` | Правила рабочего стола: disclaimer, лимиты (20000 символов / 1 МБ), поля записи, 5 шаблонов черновиков (112/у, 156/у-93, 064/у, журнал МИБП, форма № 5), детерминированные трансформации (`date_ru`, `year_ru`, `join_series_dose`). |
 | `content/documentation/forms/inpatient.json` | Каталог форм: стационар. |
 | `content/documentation/forms/outpatient.json` | Каталог форм: амбулатория и ЭМК. |
 | `content/documentation/forms/preventive.json` | Каталог форм: диспансеризация, дети, прививки. |
@@ -90,13 +93,13 @@
 
 ## 3. Backend
 
-### 3.1. API
+### 3.1. Справочник (публичный API)
 
-Роутер: `backend/app/api/documentation.py`, префикс API `/api` (общий для приложения).
+Роутер: `backend/app/api/documentation.py`, префикс API `/api`.
 
 | Метод | Путь | Auth | Ответ | Назначение |
 |---|---|---|---|---|
-| `GET` | `/api/documentation` | нет (публичный) | `DocumentationPayload` | Возвращает учебный контент модуля: обзор + каталог форм. |
+| `GET` | `/api/documentation` | Нет (публичный) | `DocumentationPayload` | Возвращает учебный контент справочника: обзор + каталог форм. |
 
 `DocumentationPayload` (`app/models/documentation.py`): `{ "overview": DocumentationOverview, "forms": [DocumentationForm, ...] }`.
 
@@ -108,50 +111,40 @@
 
 Детали (пути, структура, текст ошибки парсинга/валидации) клиенту не отдаётся.
 
-### 3.2. Модели (`backend/app/models/documentation.py`)
+### 3.2. Рабочий стол документов (защищённый API)
 
-Pydantic-схемы (Pydantic v2) со строгой конфигурацией:
+Роутер: `backend/app/api/documents.py`, префикс `/api/documents`; подключён в `backend/app/main.py`. Endpoints требуют аутентификации (`get_current_user`) и CSRF для state-changing запросов (`verify_csrf`).
 
-- Базовый класс `_StrictModel` — `extra="forbid"` (лишние поля отклоняются, контракт не расползается молча).
-- `NonEmptyStr` — строка с `strip_whitespace=True`, `min_length=1` (пустые/пробельные значения запрещены).
-- Литералы для перечислений: `DocumentationSetting`, `DocumentationClass` (`A|B|C`), `CodeModelDecision` (`code|model|hybrid`), `DecisionLabel` (`Код|Модель|Гибрид`), `StackCategory`, `StackTier`, `ProfileId`.
-- Валидаторы:
-  - `id` формы — regex `^[a-z0-9-]+$`;
-  - `requires_verification` — строго `true` (в форме, meta, слое, этапе дорожной карты);
-  - `meta.disclaimer` — содержит «ТРЕБУЕТ ПРОВЕРКИ» и «Не медицинское изделие»;
-  - `stack.connected` — строго `false` (кандидаты, не подключённые компоненты);
-  - `stack.license_status` — строго `"ТРЕБУЕТ ПРОВЕРКИ"`;
-  - `source_claims[].note` и `pipeline.note` — содержат «ТРЕБУЕТ ПРОВЕРКИ».
-- `DocumentationOverview.model_validator` проверяет структуру целиком: классы `A,B,C`; слои `1..5`; профили `minimum,standard,extended`; приоритеты `1..10`.
+| Метод | Путь | Назначение |
+|---|---|---|
+| `POST` | `/api/documents/parse` | Разбор загруженного файла (multipart `file`) → `DocumentParseResult` (suggested record, matches/evidence, missing_required, warnings, extracted_text). |
+| `POST` | `/api/documents/sets` | Создать комплект: нормализация записи по `pipeline_rules.json`, генерация 5 черновиков, сохранение (status `draft`). |
+| `GET` | `/api/documents/sets` | Список комплектов текущего пользователя (admin — все). |
+| `GET` | `/api/documents/sets/{set_id}` | Получить комплект (владелец или admin; иначе `404`). |
+| `PATCH` | `/api/documents/sets/{set_id}` | Обновить запись/формы/отметки; после approve — `409`. |
+| `POST` | `/api/documents/sets/{set_id}/approve` | Явное подтверждение человеком (`confirm=true`, имя/роль). Проверки: все формы reviewed, поля `requires_verification` отмечены `human_checked`, пустые значения без комментария запрещены. Автоподпись запрещена. |
+| `GET` | `/api/documents/sets/{set_id}/export` | Скачать HTML для печати/PDF (`text/html`, `Content-Disposition: attachment`). |
 
-### 3.3. Загрузчик (`backend/app/services/documentation_store.py`)
+Контроль доступа: владелец (`owner_id == current_user.id`) или `admin`; чужой комплект возвращает `404` (без раскрытия существования). Audit-meta пишется без содержимого документов (`documents.create/update/approve`, только ids/статус/счётчики/флаги).
 
-- Каталог данных: `PROJECT_ROOT / "content" / "documentation"` (`DATA_DIR`).
-- `load_documentation(*, data_dir: str | None = None) -> DocumentationPayload` — читает `principles.json` и все `forms/*.json` (сортировка по имени файла через `glob("*.json")`), валидирует Pydantic-схемами, проверяет уникальность `id` форм по всему каталогу. Результат кэшируется `@lru_cache(maxsize=1)`.
-- `clear_documentation_cache()` — сброс кэша (`load_documentation.cache_clear()`), используется в тестах.
-- Ошибки контента — `DocumentationContentError(ValueError)` с безопасным текстом (без утечки содержимого форм); для ошибок валидации форматируется только путь поля + сообщение (`_format_validation_error`).
-- Отдельные проверки: отсутствие `principles.json`/папки `forms`, не-JSON, некорректный JSON с позицией, форма не-массив, дублирующийся `id`.
+### 3.3. Модели данных и правила
 
-### 3.4. Тесты (`backend/tests/test_documentation.py`)
+- **Справочник:** Pydantic-схемы `backend/app/models/documentation.py` (`_StrictModel`, `extra="forbid"`, `requires_verification=true` для критичных полей, проверка disclaimer/классов/слоёв/приоритетов/стека).
+- **Рабочий стол:** модели `backend/app/models/documents.py` (`DocumentRecord`, `DocumentSet*`, parse/approve/update DTO).
+- **Правила генерации:** `backend/app/services/document_rules.py` — читает `content/documentation/pipeline_rules.json`, нормализует запись, строит 5 черновиков, применяет `fixed_value`/`transform` (`date_ru`, `year_ru`, `join_series_dose`), выставляет `requires_verification` для пустых/неразобранных/фиксированных полей.
+- **Парсер файлов:** `backend/app/services/document_parser.py` — TXT/MD/CSV/JSON/DOCX/PDF (текстовый слой, best-effort), лимиты 1 МБ / 20000 символов / 20 страниц PDF, безопасные ошибки, без OCR.
+- **Хранение:** ORM `DocumentSetRow` (`backend/app/db/models.py`), репозиторий `backend/app/repositories/documents.py`, миграция `backend/migrations/versions/0002_document_sets.py` (таблица `document_sets`, JSON/Text/DateTime(timezone=True), без PostgreSQL-специфичных типов).
 
-Покрытие (фикстуры с изоляцией кэша через `clear_documentation_cache()`, подмена `DATA_DIR` через `monkeypatch/tmp_path`):
+### 3.4. Тесты
 
-- успешный ответ endpoint без auth (`/api/documentation`, структура `{overview, forms}`);
-- сохранение порядка форм (файлы по имени, элементы внутри файла);
-- отклонение дублирующегося `id` формы;
-- отклонение невалидной формы (параметризовано: `setting`, `document_class`, `requires_verification`, `id`);
-- отклонение подключённого кандидата стека (`connected: true`);
-- отклонение `source_claims` без маркера «ТРЕБУЕТ ПРОВЕРКИ»;
-- отклонение неверного числа приоритетов;
-- отклонение неверной нумерации слоёв;
-- отклонение невалидного `decision_label`;
-- отклонение `disclaimer` без маркера «ТРЕБУЕТ ПРОВЕРКИ»;
-- `500` на сломанном контенте + тело без внутренних деталей;
-- `500` на битом JSON + отсутствие пути/текста внутренней ошибки в `detail`.
+- `backend/tests/test_documentation.py` — справочник: endpoint без auth, порядок форм, уникальность `id`, валидация форм/стека/disclaimer/source_claims/приоритетов/слоёв/decision_label, безопасные `500`.
+- `backend/tests/test_documents.py` — рабочий стол: auth required, генерация 5 форм по правилам и трансформациям, валидация записи, parse TXT/DOCX/JSON/CSV и ошибки/PDF best-effort/обрезка, CRUD lifecycle, approve-ограничения (confirm/reviewed/requires_verification/пустые без комментария/повтор/patch после approve), ownership 404 и admin доступ, HTML-экспорт с экранированием и маркерами, audit без содержимого.
+
+Примечание: точные числа тестов в отчёте меняются по мере развития; актуальный прогон фиксируется в отчёте приёмки (`pytest -q`).
 
 ## 4. Frontend
 
-### 4.1. Страница `/documentation`
+### 4.1. Страница `/documentation` (оболочка)
 
 Файлы: `frontend/src/pages/Documentation.tsx`, `frontend/src/pages/Documentation.css`.
 
@@ -160,31 +153,35 @@ Pydantic-схемы (Pydantic v2) со строгой конфигурацией
 - lazy-роут в `frontend/src/App.tsx`: `const Documentation = lazy(() => import("./pages/Documentation"));`, маршрут `<Route path="/documentation" element={<Documentation />} />`.
 - пункт навигации `Документация` в `frontend/src/components/Layout.tsx` (раздел рабочей оболочки).
 
-Загрузка данных: `getDocumentation()` из `frontend/src/api/client.ts` (в demo-режиме — из `frontend/src/api/demo.ts`). Состояния: загрузка (skeleton), ошибка с кнопкой «Повторить», успешный рендер.
+Страница — оболочка модуля (без собственной загрузки API): hero + дисклеймер + вкладки.
 
-Структура секций страницы (по порядку):
+- **Hero:** eyebrow «Слой 5 · Учебный модуль», заголовок «Автоматизация медицинской документации», пояснение о рабочем столе и справочнике, метка «учебный контур / локальные данные / без автоподписи».
+- **Дисклеймер:** `Callout` (warning) с `PIPELINE_RULES.disclaimer` (fallback на учебный текст «не медицинское изделие / ТРЕБУЕТ ПРОВЕРКИ»).
+- **Вкладки (ARIA tablist/tab/tabpanel, управление стрелками/Home/End):** `Рабочий стол` (по умолчанию) и `Справочник`.
 
-1. **Hero** — eyebrow «СЛОЙ 5 · УЧЕБНЫЙ МОДУЛЬ», заголовок/подзаголовок из `overview.meta` (с fallback), метка «учебный контур / локальные данные / API».
-2. **Дисклеймер** — `Callout` (warning) с `meta.disclaimer` и `meta.source_note`.
-3. **Классы документов** (A/B/C) — карточки с названием, описанием, уровнем автоматизации, примерами.
-4. **Пять слоёв контура** — нумерованный список (1..5), summary, points, тег «ТРЕБУЕТ ПРОВЕРКИ».
-5. **Код vs модель** — таблица (задача / решение / почему / детали), бейдж решения (`Код`/`Модель`/`Гибрид`).
-6. **Компоненты контура (стек кандидатов)** — карточки кандидатов: категория, tier, статус «кандидат / не подключено», размер, лицензия, note; явное примечание, что ничего не подключено.
-7. **Профили развёртывания** — 3 карточки (`minimum/standard/extended`): оборудование, что работает, кому подходит.
-8. **Приоритеты документов (1–10)** — таблица с рангом, документом, обоснованием.
-9. **Дорожная карта** — 5 этапов (timeline), items, тег «ТРЕБУЕТ ПРОВЕРКИ».
-10. **Роли** — 5 карточек ролей с действиями/точками.
-11. **Риски и меры снижения** — карточки «суть / снижение».
-12. **Метрики** — два блока: «Заявления из конспекта» (source_claims, пометка «ТРЕБУЕТ ПРОВЕРКИ») и «Рекомендуемые метрики „до/после“».
-13. **FAQ** — раскрывающиеся вопросы/ответы (`<details>`).
-14. **Демонстрационный конвейер «Одна запись → комплект форм»** — исходная учебная запись (поля/значения) и 5 форм с перечислением переносимых полей.
-15. **Каталог форм** — поиск по названию/коду, фильтр по условиям применения (`setting`), фильтр по классу (A/B/C), счётчик «Найдено X из Y», сброс фильтров, пустые состояния; карточка формы: код, класс, setting, summary, автоматизация, что остаётся человеку, раскрытие секций/полей (источник/техника/роль человека), `source_note`.
+Компоненты: `DocumentationWorkspace.tsx` (рабочий стол) и `DocumentationReference.tsx` (справочник).
 
-Доступность/UX: подписи полей, `aria-label`/`aria-live` для загрузки и счётчика, таблицы в scroll-wrap с `role="region"`, раскрытие секций формы кнопкой с `aria-expanded`/`aria-controls`, состояния «нет форм / ничего не найдено».
+### 4.2. Рабочий стол (`DocumentationWorkspace.tsx`, `DocumentationWorkspace.css`)
 
-Адаптивность: стили в `Documentation.css` (сетка/карточки/таблицы перестраиваются на узких экранах; каталог и таблицы рассчитаны на мобильную ширину).
+Шаги UI (одна страница): источник/файл → запись (форма полей из `pipeline_rules.json`) → 5 черновиков → правка полей/отметки «Проверено специалистом»/комментарии → сохранение/подпись → печать/HTML. Список сохранённых комплектов доступен на странице.
 
-### 4.2. Promo-секция на лендинге
+Поведение:
+
+- загрузка файла через `parseDocumentFile` (API в VM-режиме, локальный demo-парсер в demo); поддерживаемые форматы показываются по режиму; лимиты 1 МБ / 20000 символов;
+- ручная запись по полям `record_fields` (`event_date`, `patient_label`, `age`, `sex`, `event_type`, `vaccine_name`, `series`, `dose`, `specialist`) с подсказкой про учебные/обезличенные данные;
+- генерация/обновление черновиков детерминированно по `documentEngine`/`pipeline_rules.json`; статусы полей `auto/needs_review/requires_verification`;
+- отметка формы «Проверено специалистом», сохранение комплекта, явное подтверждение и подпись человеком (ФИО/роль, `confirm`), запрет автоподписи; скачивание HTML (`exportDocumentSet`) и печать/PDF через браузер;
+- demo-режим: хранение в `localStorage` (`praktikum.documentSets.v1`), вход не требуется; VM-режим: backend + SQLite + auth/CSRF, список/CRUD через `/api/documents/*`.
+
+Доступность/UX: подписи полей, `aria-*`/`aria-live` для статусов и ошибок, явные предупреждения «учебная симуляция / не медицинское изделие / ТРЕБУЕТ ПРОВЕРКИ», предупреждение о привязке к событию (не к прививке), видимые статусы `draft/reviewed/approved`.
+
+### 4.3. Справочник (`DocumentationReference.tsx`)
+
+Прежний каталог/обзор (ленивая загрузка данных через `getDocumentation()` / `GET /api/documentation`; в demo — из `generated-documentation.json`): hero/дисклеймер из `overview.meta`, классы A/B/C, 5 слоёв, код vs модель, стек кандидатов, профили, приоритеты, дорожная карта, роли, риски, метрики, FAQ, демонстрационный конвейер «Одна запись → комплект форм», каталог 55 форм с поиском/фильтрами (setting, A/B/C), раскрытие секций/полей и `source_note`.
+
+Доступность/UX: подписи полей, `aria-label`/`aria-live` для загрузки и счётчика, таблицы в scroll-wrap с `role="region"`, раскрытие секций формы кнопкой с `aria-expanded`/`aria-controls`, состояния «нет форм / ничего не найдено». Стили: `DocumentationReference.css` / `Documentation.css` (адаптивная сетка).
+
+### 4.4. Promo-секция на лендинге
 
 Файлы: `frontend/src/marketing/DocumentationPromo.tsx`, `frontend/src/marketing/DocumentationPromo.css`.
 
@@ -198,22 +195,27 @@ Pydantic-схемы (Pydantic v2) со строгой конфигурацией
 
 ### 5.1. Клиент и demo-режим
 
-- `frontend/src/api/client.ts`: `getDocumentation(): Promise<DocumentationPayload>` — в обычном режиме `GET ${API_BASE}/documentation` (через общий `request()` с credentials/CSRF/таймаутом/обработкой ошибок); в `DEMO_MODE` (`VITE_DEMO_MODE=true`) делегирует в `demo.getDocumentation()`.
-- `frontend/src/api/demo.ts`: `getDocumentation()` возвращает payload из сгенерированного JSON (см. ниже), без backend.
-- Типы фронтенда: `DocumentationPayload` и связанные типы объявлены в `frontend/src/types.ts`.
+- `frontend/src/api/client.ts`:
+  - справочник: `getDocumentation(): Promise<DocumentationPayload>` — `GET /api/documentation` (в `DEMO_MODE` — из generated JSON);
+  - рабочий стол: `parseDocumentFile`, `listDocumentSets`, `getDocumentSet`, `createDocumentSet`, `updateDocumentSet`, `approveDocumentSet`, `exportDocumentSet` — вызывают `/api/documents/*` в VM-режиме, а в `DEMO_MODE` делегируют в `frontend/src/api/documentDemo.ts`.
+- `frontend/src/api/documentEngine.ts`: детерминированные правила/нормализация/генерация 5 черновиков/проверки approve/HTML-экспорт (использует `generated-pipeline-rules.json`).
+- `frontend/src/api/documentDemo.ts`: demo-парсер и хранилище комплектов. Парсер поддерживает только TXT/MD/CSV/JSON; для DOCX/PDF возвращает понятную ошибку «разбор доступен на ВМ с backend». Комплекты сохраняются в `localStorage` (ключ `praktikum.documentSets.v1`).
+- Типы фронтенда: `frontend/src/types.ts`.
 
 ### 5.2. Генерация demo-payload
 
 Скрипт: `scripts/sync_demo_documentation.mjs`.
 
-Назначение: генерирует `frontend/src/api/generated-documentation.json` из `content/documentation/principles.json` и `content/documentation/forms/*.json`.
+Назначение: синхронизирует demo-снимки из `content/documentation/`:
+- `frontend/src/api/generated-documentation.json` (overview + forms),
+- `frontend/src/api/generated-pipeline-rules.json` (pipeline_rules).
 
 Поведение:
 
-- читает `principles.json` и все `*.json` из `content/documentation/forms/` (файлы по имени, порядок форм внутри файла сохраняется);
-- выполняет базовую структурную проверку (наличие обязательных полей/разделов, `schema_version === 1`, `meta.requires_verification === true`, массивы/объекты, непустые строки, уникальность `id` форм);
-- полная предметная валидация контракта выполняется backend-валидатором (`validate_documentation.py` / `documentation_store`);
-- пишет payload формата `{ "overview": <principles.json>, "forms": [...] }` с форматированием JSON (`2` пробела) и завершающим переводом строки.
+- читает `principles.json`, `pipeline_rules.json` и все `*.json` из `content/documentation/forms/` (файлы по имени, порядок форм внутри файла сохраняется);
+- выполняет базовую структурную проверку (обязательные поля/разделы, `schema_version === 1`, `meta.requires_verification === true`, непустые строки, уникальность `id` форм, структура pipeline_rules/templates/record_fields);
+- полная предметная валидация контракта выполняется backend-валидатором (`validate_documentation.py` / `documentation_store` + правила pipeline);
+- пишет JSON с форматированием (`2` пробела) и завершающим переводом строки.
 
 Режимы запуска:
 
@@ -222,13 +224,11 @@ node scripts/sync_demo_documentation.mjs          # перегенерирова
 node scripts/sync_demo_documentation.mjs --check  # проверить актуальность (exit 1 при расхождении)
 ```
 
-Выходной файл: `frontend/src/api/generated-documentation.json` (используется demo-режимом).
-
 ### 5.3. Как обновлять после правки контента
 
-1. Изменить `content/documentation/principles.json` и/или файлы в `content/documentation/forms/*.json` (соблюдая `SCHEMA.md`).
-2. Проверить контракт: `backend\.venv\Scripts\python.exe scripts\validate_documentation.py`.
-3. Перегенерировать demo-payload: `node scripts/sync_demo_documentation.mjs`.
+1. Изменить `content/documentation/principles.json`, `pipeline_rules.json` и/или файлы в `content/documentation/forms/*.json` (соблюдая `SCHEMA.md`).
+2. Проверить контракт: `backend\.venv\Scripts\python.exe scripts\validate_documentation.py` (проверяет и `pipeline_rules.json`).
+3. Перегенерировать demo-снимки: `node scripts/sync_demo_documentation.mjs`.
 4. При необходимости проверить актуальность в CI-режиме: `node scripts/sync_demo_documentation.mjs --check`.
 5. Прогнать проверки backend/frontend (см. раздел 6).
 
@@ -237,15 +237,16 @@ node scripts/sync_demo_documentation.mjs --check  # проверить акту�
 ### 6.1. Команды
 
 ```powershell
-# Валидация учебного контента документации (контракт + UTF-8 без BOM)
+# Валидация учебного контента документации (принципы + формы + pipeline_rules.json, UTF-8 без BOM)
 backend\.venv\Scripts\python.exe scripts\validate_documentation.py
 
-# Актуальность demo-payload
+# Актуальность demo-снимков (generated-documentation.json + generated-pipeline-rules.json)
 node scripts/sync_demo_documentation.mjs --check
 
 # Backend
 cd backend
 .\.venv\Scripts\python.exe -m pytest -q
+.\.venv\Scripts\python.exe -m pytest tests/test_documentation.py tests/test_documents.py -q
 .\.venv\Scripts\python.exe -m ruff check app tests
 .\.venv\Scripts\python.exe -m mypy app
 
@@ -253,27 +254,31 @@ cd backend
 cd frontend
 npx tsc --noEmit
 
-# Лендинг/маркетинг (smoke)
+# Лендинг/маркетинг + smoke /documentation (рабочий стол в demo)
 node scripts/check_landing.mjs --base <BASE_URL> --no-shots
 ```
 
 Примечание: команды сборки/сервера здесь приведены как справка по проверке; в рамках текущей подзадачи они не запускались.
 
-### 6.2. Актуальные цифры проверки
+### 6.2. Актуальный срез проверки
 
-- Контент: **55 форм в 6 файлах** (A=10, B=20, C=25; типы: children 7, emergency 3, inpatient 9, outpatient 19, preventive 4, primary_care 5, statistics 8), **3 класса**, **5 слоёв**, **11 кандидатов стека** (все не подключены, `license_status` «ТРЕБУЕТ ПРОВЕРКИ»), **3 профиля**, **10 приоритетов**, **5 этапов** дорожной карты, **5 ролей**, **6 рисков**, **5 source_claims + 6 recommended** метрик, **6 FAQ**, pipeline **6 полей → 5 форм**.
-- Backend: **22 tests** `test_documentation` (всего **90 passed**), `ruff` clean, `mypy` strict **42 files**.
+- Контент: **55 форм в 6 файлах** (A=10, B=20, C=25; типы: children 7, emergency 3, inpatient 9, outpatient 19, preventive 4, primary_care 5, statistics 8), **3 класса**, **5 слоёв**, **11 кандидатов стека** (все не подключены, `license_status` «ТРЕБУЕТ ПРОВЕРКИ»), **3 профиля**, **10 приоритетов**, **5 этапов** дорожной карты, **5 ролей**, **6 рисков**, **5 source_claims + 6 recommended** метрик, **6 FAQ**, pipeline **6 полей → 5 форм** (по `pipeline_rules.json`).
+- Backend: `pytest` покрывает справочник (`tests/test_documentation.py`, 19 тестов) и рабочий стол (`tests/test_documents.py`, 15 тестов); `ruff` и `mypy --strict` — чисто. Суммарный passed/число файлов strict-прогона фиксируется в отчёте приёмки (не дублируется здесь, чтобы не расходиться).
 - Frontend: `tsc --noEmit` — проверка типов (в составе стандартной проверки).
+- Smoke `scripts/check_landing.mjs --base <BASE_URL> --no-shots`: для `/documentation` проверяется рабочий стол в demo (14 проверок, включая `docws`, поля записи, загрузку файла, генерацию, вкладку «Справочник», отсутствие ошибки загрузки/входа); это на 2 проверки больше прежнего справочного smoke. Итоговое число проверок без скриншотов выросло на 2 (64 вместо 62) за счёт этих двух проверок `/documentation` (подтверждено по `scripts/check_landing.mjs`).
 
 ## 7. Ограничения и открытые вопросы
 
 ### 7.1. Ограничения
 
 - Модуль учебный: не медицинское изделие, не источник клинических рекомендаций, не автоподпись и не автоутверждение документов.
+- Рабочий стол формирует черновики по детерминированным правилам; локальная LLM в MVP не подключена (провайдер моделей — mock). Человек проверяет и подтверждает результат.
+- OCR/сканы не подключены; PDF обрабатывается только по текстовому слою (best-effort, ограничение по страницам/размеру). В demo DOCX/PDF не разбираются.
 - Официальные наименования/номера/редакции форм и приказов — **ТРЕБУЕТ ПРОВЕРКИ** по первоисточникам.
 - Лицензии, размеры, WER/метрики и применимость компонентов стека — **ТРЕБУЕТ ПРОВЕРКИ**; все кандидаты помечены как не подключённые (`connected: false`).
 - Метрики эффекта из конспекта — заявленные, не подтверждённые пилотом; для внедрения нужны собственные замеры «до/после».
-- Реальное оборудование, нагрузка, интеграции с МИС и пилоты — вне текущего учебного контура.
+- Retention/backup/политика хранения загруженных текстов и комплектов (в т.ч. `source_text`) — решение владельца (см. D10); в demo хранение только в `localStorage` браузера.
+- Только учебные/обезличенные данные; реальные ПДн в модуль не вводятся.
 - Никаких облачных сервисов/CDN/внешних API для данных модуля.
 
 ### 7.2. Открытые вопросы / решения владельца
