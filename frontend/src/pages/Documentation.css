@@ -1639,3 +1639,101 @@
     transition: none;
   }
 }
+
+/* --- Workspace/Reference tabs (shell) --- */
+.doc-tabs-shell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.doc-tabs {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--line-1);
+  border-radius: var(--r-2);
+  background: var(--bg-2);
+  width: fit-content;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.doc-tab {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: calc(var(--r-2) - 2px);
+  background: transparent;
+  color: var(--ink-2);
+  font: 600 var(--fs-sm) / 1.2 var(--font-sans);
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease-out),
+    border-color var(--dur-1) var(--ease-out),
+    color var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-1) var(--ease-out);
+  white-space: nowrap;
+}
+
+.doc-tab:hover {
+  color: var(--ink-1);
+  background: var(--surface-3);
+}
+
+.doc-tab:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.doc-tab.is-active,
+.doc-tab[aria-selected="true"] {
+  background: var(--surface-1);
+  border-color: var(--line-1);
+  color: var(--primary-strong);
+  box-shadow: var(--shadow-1);
+}
+
+.doc-tabs__hint {
+  margin: 0;
+  max-width: 78ch;
+  font-size: var(--fs-sm);
+  line-height: 1.6;
+  color: var(--ink-3);
+}
+
+.doc-tabpanel {
+  min-width: 0;
+}
+
+.doc-tabpanel[hidden] {
+  display: none !important;
+}
+
+.doc-reference {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+  min-width: 0;
+}
+
+@media (max-width: 520px) {
+  .doc-tabs {
+    display: flex;
+    width: 100%;
+  }
+
+  .doc-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 10px;
+    white-space: normal;
+    text-align: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .doc-tab {
+    transition: none;
+  }
+}

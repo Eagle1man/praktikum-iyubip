@@ -347,21 +347,29 @@ async function main() {
       ],
     },
     {
-      // Слой 5: модуль «Автоматизация медицинской документации» (demo-режим, данные из API/контента).
+      // Слой 5: «Рабочий стол документов» (demo-режим, VITE_DEMO_MODE=true).
+      // Дефолтная вкладка — рабочий стол (.docws), доступен без входа.
+      // Оболочка сохраняет doc-page/doc-hero/doc-callout и юридические пометки.
       route: "/documentation",
       checks: [
         { name: "has app-header", pattern: "app-header" },
         { name: "has doc-page", pattern: "doc-page" },
         { name: "has doc-hero", pattern: "doc-hero" },
         { name: "has doc-callout", pattern: "doc-callout" },
-        { name: "has search input", pattern: /type="search"[^>]*aria-label="[^"]+"|aria-label="[^"]+"[^>]*type="search"/i },
-        { name: "has catalog counter", pattern: /doc-catalog-results__count/ },
-        { name: "has \u041d\u0430\u0439\u0434\u0435\u043d\u043e:", pattern: "\u041d\u0430\u0439\u0434\u0435\u043d\u043e:" },
-        { name: "has doc-form-list", pattern: "doc-form-list" },
-        { name: "has form cards (catalog rendered)", pattern: "doc-form-card" },
+        { name: "has workspace (docws)", pattern: "docws" },
+        { name: "has record form", pattern: 'id="docws-record-form"' },
+        // Все 4 обязательных поля записи должны присутствовать в DOM (lookahead по всему дампу).
+        { name: "has record fields", pattern: /(?=[\s\S]*\bid="docws-event_date")(?=[\s\S]*\bid="docws-patient_label")(?=[\s\S]*\bid="docws-vaccine_name")(?=[\s\S]*\bid="docws-specialist")/ },
+        // Поле загрузки файла: один тег input с id=docws-file и type=file (порядок атрибутов не фиксируем).
+        { name: "has file input", pattern: /<input(?=[^>]*\bid="docws-file")(?=[^>]*\btype="file")[^>]*>/i },
+        { name: "has generate button", pattern: "\u0421\u0444\u043e\u0440\u043c\u0438\u0440\u043e\u0432\u0430\u0442\u044c \u0447\u0435\u0440\u043d\u043e\u0432\u0438\u043a\u0438" },
+        { name: "has reference tab", pattern: "\u0421\u043f\u0440\u0430\u0432\u043e\u0447\u043d\u0438\u043a" },
         { name: "has \u041d\u0435 \u043c\u0435\u0434\u0438\u0446\u0438\u043d\u0441\u043a\u043e\u0435 \u0438\u0437\u0434\u0435\u043b\u0438\u0435", pattern: "\u041d\u0435 \u043c\u0435\u0434\u0438\u0446\u0438\u043d\u0441\u043a\u043e\u0435 \u0438\u0437\u0434\u0435\u043b\u0438\u0435" },
         { name: "has \u0422\u0420\u0415\u0411\u0423\u0415\u0422 \u041f\u0420\u041e\u0412\u0415\u0420\u041a\u0418", pattern: "\u0422\u0420\u0415\u0411\u0423\u0415\u0422 \u041f\u0420\u041e\u0412\u0415\u0420\u041a\u0418" },
-        { name: "no load error / no loading skeleton", pattern: /\u041d\u0435\s+\u0443\u0434\u0430\u043b\u043e\u0441\u044c\s+\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c\s+\u043c\u043e\u0434\u0443\u043b\u044c|doc-loading/i, present: false },
+        // В demo workspace не должен показывать ошибку загрузки модуля.
+        { name: "no workspace load error", pattern: /\u041d\u0435\s+\u0443\u0434\u0430\u043b\u043e\u0441\u044c\s+\u0437\u0430\u0433\u0440\u0443\u0437\u0438\u0442\u044c\s+\u043c\u043e\u0434\u0443\u043b\u044c\s+\u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0430\u0446\u0438\u0438|docws-error/i, present: false },
+        // Demo-режим: вход не требуется.
+        { name: "no login prompt in demo", pattern: "\u0412\u043e\u0439\u0434\u0438\u0442\u0435, \u0447\u0442\u043e\u0431\u044b \u0440\u0430\u0431\u043e\u0442\u0430\u0442\u044c \u0441 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\u0430\u043c\u0438", present: false },
       ],
     },
     {
