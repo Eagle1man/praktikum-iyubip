@@ -941,7 +941,7 @@ curl -s http://127.0.0.1:8000/api/documentation
 
 ### Общие типы
 
-`DocumentRecord` (ключи из `content/documentation/pipeline_rules.json` / `record_fields`): `event_date`, `patient_label`, `age`, `sex`, `event_type`, `vaccine_name`, `series`, `dose`, `specialist`. Обязательные: `event_date`, `patient_label`, `event_type`, `vaccine_name`, `specialist`. `event_type` ∈ {`Профилактическая прививка`, `Осмотр/наблюдение`}. `sex` ∈ {`""`, `Женский`, `Мужской`}. `event_date` нормализуется в ISO (`YYYY-MM-DD`), допускаются вводы ISO/`DD.MM.YYYY`/`D.M.YYYY`/`DD/MM/YYYY`.
+`DocumentRecord` (ключи из `content/documentation/pipeline_rules.json` / `record_fields`): `event_date`, `patient_label`, `age`, `sex`, `event_type`, `vaccine_name`, `series`, `dose`, `specialist`. Обязательные: `event_date`, `patient_label`, `event_type`, `vaccine_name`, `specialist`. `event_type` ∈ {`Профилактическая прививка`, `Осмотр/наблюдение`}. `sex` ∈ {`""`, `женский`, `мужской`} (по правилам/коду; регистр приведён к `pipeline_rules.json`). `event_date` нормализуется в ISO (`YYYY-MM-DD`), допускаются вводы ISO/`DD.MM.YYYY`/`D.M.YYYY`/`DD/MM/YYYY`.
 
 `DocumentSetStatus`: `draft` | `reviewed` | `approved`. `DocumentSourceKind`: `manual` | `upload`. `DocumentFieldStatus`: `filled` | `requires_verification`.
 
