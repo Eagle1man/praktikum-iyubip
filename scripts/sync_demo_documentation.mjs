@@ -258,6 +258,12 @@ function validatePipelineRules(data) {
   }
 }
 
+// Git на Windows может конвертировать LF<->CRLF при checkout (core.autocrlf),
+// из-за чего побайтовое сравнение ломается при идентичном JSON-содержимом.
+function normalizeNewlines(text) {
+  return text.replace(/\r\n/g, "\n");
+}
+
 function serialize(payload) {
   return JSON.stringify(payload, null, 2) + "\n";
 }
@@ -287,7 +293,7 @@ function main() {
     if (!fs.existsSync(OUT_FILE)) {
       fail(`${path.relative(ROOT, OUT_FILE)} не найден. Запустить: node scripts/sync_demo_documentation.mjs`);
     }
-    const current = fs.readFileSync(OUT_FILE, "utf-8");
+    const current = normalizeNewlines(fs.readFileSync(OUT_FILE, "utf-8"));
     if (current !== documentationNext) {
       fail(
         `${path.relative(ROOT, OUT_FILE)} расходится с content/documentation/. ` +
@@ -298,7 +304,7 @@ function main() {
     if (!fs.existsSync(PIPELINE_RULES_OUT_FILE)) {
       fail(`${path.relative(ROOT, PIPELINE_RULES_OUT_FILE)} не найден. Запустить: node scripts/sync_demo_documentation.mjs`);
     }
-    const pipelineCurrent = fs.readFileSync(PIPELINE_RULES_OUT_FILE, "utf-8");
+    const pipelineCurrent = normalizeNewlines(fs.readFileSync(PIPELINE_RULES_OUT_FILE, "utf-8"));
     if (pipelineCurrent !== pipelineRulesNext) {
       fail(
         `${path.relative(ROOT, PIPELINE_RULES_OUT_FILE)} расходится с content/documentation/pipeline_rules.json. ` +

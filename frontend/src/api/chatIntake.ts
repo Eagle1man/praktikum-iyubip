@@ -27,6 +27,8 @@ export interface ChatReply {
   missing: string[];
   updatedLabels: string[];
   hasNewValues: boolean;
+  /** Поля, очищенные командой пользователя. */
+  clearedFields: string[];
 }
 
 export interface ChatRequest {
@@ -95,12 +97,24 @@ function collapse(value: string): string {
 const STOP_BASE =
   "на(?=\\s|$)|от(?=\\s|$)|против(?=\\s|$)|прививк|вакцин|серия|доз|специалист|медсестр|врач|фельдшер|дата|возраст|пол(?=\\s|$)|сегодня|вчера|провести|сделать";
 
-function trimCandidate(value: string, mode: "generic" | "patient" | "vaccine" = "generic"): string {
-  const stops = [STOP_BASE];
-  // В значении пациента слова «пациент»/«учебный» — часть идентификатора,
-  // а в названии препарата слово «препарат» — часть названия.
-  if (mode !== "vaccine") stops.push("препарат");
-  if (mode !== "patient") stops.push("пациент", "учебн");
+function trimCandidate(
+  value: string,
+  mode: "generic" | "patient" | "vaccine" | "specialist" = "generic",
+): string {
+  let stops: string[];
+  if (mode === "specialist") {
+    // В роли специалиста «учебная», «по вакцинации», «по прививкам» — часть
+    // роли, поэтому общий список стоп-слов здесь не подходит.
+    stops = [
+      "специалист|исполнитель|дата|возраст|серия|доз|сегодня|вчера|провести|сделать|пациент|препарат|пол(?=\\s|$)",
+    ];
+  } else {
+    stops = [STOP_BASE];
+    // В значении пациента слова «пациент»/«учебный» — часть идентификатора,
+    // а в названии препарата слово «препарат» — часть названия.
+    if (mode !== "vaccine") stops.push("препарат");
+    if (mode !== "patient") stops.push("пациент", "учебн");
+  }
   const stopPattern = new RegExp(`\\s+(?:${stops.join("|")})`, "i");
   let out = collapse(value).replace(/^[«"']+|[»"']+$/g, "");
   out = out.split(stopPattern)[0];
@@ -120,15 +134,37 @@ function firstGroup(text: string, patterns: RegExp[]): string | null {
 }
 
 function normalizePatient(value: string): string {
-  let out = value.trim();
-  out = out.replace(/^учебн(?:ый|ого|ому|ым|ая|ой)\s+/i, "учебный ");
-  out = out.replace(/(^|\s)пациент(?:у|а|ом|ы|ов)(?![\wа-яё])/i, "$1пациент");
-  out = out.replace(/(^|\s)реб[её]н(?:ок|ку|ка)(?![\wа-яё])/i, "$1ребёнок");
-  return out;
+  let out = collapse(value);
+  // Нормализуем падежные формы служебных слов в именительном.
+  out = out.replace(/(^|\s)пациент(?:а|у|ом|е|ке|ку|ки|кой|ка)?(?![\wа-яёА-ЯЁ])/gi, "$1пациент");
+  out = out.replace(/(^|\s)реб[её]н(?:ок|ка|ку|ком|ке)(?![\wа-яёА-ЯЁ])/gi, "$1ребёнок");
+  out = out.replace(/(^|\s)больн(?:ой|ого|ому|ым|ом|ая|ую)(?![\wа-яёА-ЯЁ])/gi, "$1пациент");
+  // Маркер "учебный ..." приводим к аккуратному виду.
+  out = out.replace(/(^|\s)учебн(?:ый|ого|ому|ым|ом|ая|ую|ое)\s+/gi, "$1учебный ");
+  // Склеиваем "учебный пациент-05" / "учебный ребёнок-01" в канонический вид.
+  out = out.replace(/\bучебный\s+пациент\s*[-–—]?\s*(\d+)\b/gi, "учебный пациент-$1");
+  out = out.replace(/\bучебный\s+ребёнок\s*[-–—]?\s*(\d+)\b/gi, "учебный ребёнок-$1");
+  // "пациент учебный пациент-05" -> "учебный пациент-05"
+  out = out.replace(/\bпациент\s+(учебный\s+(?:пациент|ребёнок)\s*[-–—]?\s*\d+)\b/gi, "$1");
+  out = out.replace(/\bребёнок\s+(учебный\s+(?:пациент|ребёнок)\s*[-–—]?\s*\d+)\b/gi, "$1");
+  // Убираем одиночное служебное слово в начале, если дальше есть реальный идентификатор.
+  out = out.replace(/^(?:пациент|ребёнок)\s+(?=\S)/i, (m0) => {
+    const rest = out.slice(out.indexOf(m0) + m0.length).trim();
+    return isGenericPatient(rest) ? m0 : "";
+  });
+  return collapse(out);
 }
 
 function isGenericPatient(value: string): boolean {
-  return /^(?:учебный\s+)?(?:пациент|ребёнок)$/i.test(value.trim());
+  const v = collapse(value).toLowerCase();
+  if (!v) return true;
+  // Одиночные обобщённые слова.
+  if (/^(?:пациент|пациентка|ребёнок|ребенок|больной|больная)$/.test(v)) return true;
+  // "учебный пациент/ребёнок" без номера/идентификатора.
+  if (/^учебный\s+(?:пациент|ребёнок|ребенок)$/.test(v)) return true;
+  // Явные заглушки вместо идентификатора.
+  if (/^(?:без\s+(?:номера|идентификатора|id)|неизвестн[оа]?|не\s+указан[оа]?|нет|отсутствует)$/i.test(v)) return true;
+  return false;
 }
 
 function looksLikeFullName(value: string): boolean {
@@ -137,11 +173,51 @@ function looksLikeFullName(value: string): boolean {
   return words.length >= 2;
 }
 
+function looksLikeSpecialistRealName(value: string): boolean {
+  // "Иванов Иван" (два слова с заглавной), "врач Иванова" / "медсестра Петрова"
+  // (роль + фамилия) или одиночная фамилия после метки «специалист: Сидоров».
+  if (looksLikeFullName(value)) return true;
+  const trimmed = value.trim();
+  if (/^учебн/i.test(trimmed)) return false;
+  const firstWord = trimmed.split(/\s+/)[0] ?? "";
+  if (
+    /^[А-ЯЁ][а-яё-]+(?:ов|ев|ёв|ин|ын|ов[аыу]?|ев[аыу]?|ин[аыу]?|ын[аыу]?|ск(?:ая|ий|ой)|цк(?:ая|ий|ой)|ко|ук|юк|енко|чук|ян)$/u.test(
+      firstWord,
+    )
+  ) {
+    return true;
+  }
+  const m = /^(?:врач|медсестр[аы]|фельдшер|акушерк[аи]|фармацевт|специалист)(?:[-\s]+[а-яё-]+)*\s+([А-ЯЁ][а-яё-]{1,})(?:\s+[А-ЯЁ][а-яё-]{1,})?$/u.exec(trimmed);
+  if (!m) return false;
+  const tail = m[1].toLowerCase();
+  // Не считаем именем, если хвост — это обычное описание роли, а не фамилия.
+  const roleWords = new Set([
+    "прививочного", "прививочный", "процедурного", "процедурный", "учебный", "учебная",
+    "дежурный", "дежурная", "кабинета", "отделения", "общей", "участковый", "участковая",
+    "педиатр", "терапевт", "хирург", "анестезист",
+  ]);
+  if (roleWords.has(tail)) return false;
+  return true;
+}
+
 function findPersonalData(text: string): boolean {
+  // Длинные числовые последовательности считаем ПДн, кроме явных учебных
+  // реквизитов препарата: серия/доза/номер препарата могут быть длинными.
+  for (const match of text.matchAll(/\b\d{10,12}\b/g)) {
+    const index = match.index ?? 0;
+    const before = text.slice(Math.max(0, index - 28), index).toLowerCase();
+    if (/(?:серия|партия|доза|дозировка|препарат|вакцина|прививка|контрольный\s+номер)\s*(?:[:—–-]\s*)?$/i.test(before)) {
+      continue;
+    }
+    return true;
+  }
   return (
-    /\b\d{11}\b/.test(text) ||
     /\b\d{3}-\d{3}-\d{3}[ -]?\d{2}\b/.test(text) ||
-    /(?:полис|снилс|паспорт|инн|телефон|мобильн\w*)\s*(?:№|номер|[:—-])?\s*[A-Za-zА-Яа-я0-9]/i.test(text)
+    /(?:\+7|8)[\s\-()]*\d{3}[\s\-()]*\d{3}[\s\-()]*\d{2}[\s\-()]*\d{2}\b/.test(text) ||
+    // Паспорт: серия и номер, записанные двумя группами.
+    /\b\d{4}\s+\d{6}\b/.test(text) ||
+    // Ключевое слово имеет смысл только вместе с реальным значением-цифрой.
+    /(?:полис|снилс|паспорт|инн|телефон|мобильн[а-яё]*|тел\.?)\s*(?:№|номер|[:—–-])?\s*\+?\d/i.test(text)
   );
 }
 
@@ -152,7 +228,7 @@ interface DateHit {
   relative: boolean;
 }
 
-function findDates(text: string, now: Date): { hits: DateHit[]; partialWithoutYear: boolean } {
+function findDates(text: string, now: Date): { hits: DateHit[]; partialWithoutYear: boolean; shortYearDate: boolean } {
   const hits: DateHit[] = [];
   const used: Array<[number, number]> = [];
 
@@ -198,34 +274,44 @@ function findDates(text: string, now: Date): { hits: DateHit[]; partialWithoutYe
 
   for (const hit of hits) {
     const before = text.slice(Math.max(0, hit.index - 24), hit.index).toLowerCase();
-    hit.isBirth = /рожд/.test(before);
+    hit.isBirth = /рожд|родил/.test(before);
   }
 
   const partialWithoutYear =
     hits.length === 0 &&
-    /\d{1,2}\s+(?:январ[яь]|феврал[яь]|март[а]?|апрел[яь]|ма[яй]|июн[яь]|июл[яь]|август[а]?|сентябр[яь]|октябр[яь]|ноябр[яь]|декабр[яь])(?![\wа-яё])/i.test(
+    /\d{1,2}\s+(?:январ[ья]|феврал[ья]|март[а]?|апрел[ья]|ма[йя]|июн[ья]|июл[ья]|август[а]?|сентябр[ья]|октябр[ья]|ноябр[ья]|декабр[ья])(?![\wа-яёА-ЯЁ])/i.test(
       text,
     );
 
-  return { hits, partialWithoutYear };
+  // Двузначный год (15.01.26). 4-значный уже распознан выше.
+  const shortYearDate =
+    hits.length === 0 &&
+    /\b\d{1,2}[./]\d{1,2}[./](\d{2})\b(?!\d)/.test(text);
+
+  return { hits, partialWithoutYear, shortYearDate };
 }
 
-function extractPatch(text: string, now: Date): {
+function extractPatch(text: string, now: Date, clearedKeys: Set<string>): {
   patch: DocumentRecord;
   warnings: string[];
   notes: string[];
   partialDate: boolean;
+  shortYearDate: boolean;
   skipIdentity: boolean;
+  birthDateDetected: boolean;
+  realNameDetected: boolean;
+  relativeDate: boolean;
 } {
   const patch: DocumentRecord = {};
   const warnings: string[] = [];
   const notes: string[] = [];
   const skipIdentity = findPersonalData(text);
+  let realNameDetected = false;
 
-  const { hits, partialWithoutYear } = findDates(text, now);
+  const { hits, partialWithoutYear, shortYearDate } = findDates(text, now);
   const birthHit = hits.find((hit) => hit.isBirth);
   const eventHit = hits.find((hit) => !hit.isBirth);
-  if (eventHit) {
+  if (eventHit && !clearedKeys.has("event_date")) {
     patch.event_date = eventHit.iso;
     notes.push(
       eventHit.relative
@@ -236,35 +322,48 @@ function extractPatch(text: string, now: Date): {
       warnings.push("В сообщении несколько дат — взята первая. Проверьте дату события.");
     }
   }
+  // Дата рождения — персональные данные, поэтому в поле возраста её не
+  // переносим: пользователь получает предупреждение и может указать возраст.
+  const birthDateDetected = Boolean(birthHit);
   if (birthHit) {
-    patch.age = `дата рождения: ${formatRu(birthHit.iso)}`;
-    notes.push(`возраст/дата рождения — ${formatRu(birthHit.iso)}`);
+    warnings.push(
+      "Дата рождения — персональные данные: не извлекаю её в запись. Укажите возраст, например «7 лет».",
+    );
   }
 
+  const patientRole = "(?:пациент(?:а|у|ом|е|ке|ку|ки|кой|ка)?|реб[её]н(?:ок|ка|ку|ком|ке)|больн(?:ой|ого|ому|ым|ом|ая|ую))";
+  const patientSep = "(?:\\s*[:–—-]\\s*|\\s+теперь\\s+|\\s+это\\s+|\\s+)";
+  const patientId = "((?:учебн(?:ый|ого|ому|ым|ом|ая|ую|ое)\\s+)?(?:пациент(?:а|у|ом|е|ке|ку|ки|кой|ка)?|реб[её]н(?:ок|ка|ку|ком|ке))\\s*[-–—№]?\\s*\\d+[A-Za-zА-Яа-яЁё0-9\\-/]*)";
+  const patientIdFree = "((?:учебн(?:ый|ого|ому|ым|ом|ая|ую|ое)\\s+)(?:пациент(?:а|у|ом|е|ке|ку|ки|кой|ка)?|реб[её]н(?:ок|ка|ку|ком|ке))\\s*[-–—№]?\\s*\\d+[A-Za-zА-Яа-яЁё0-9\\-/]*)";
   const patientLabeled = firstGroup(text, [
-    new RegExp(`(?:учебн[а-яё]*\\s+)?пациент[а-яё]*\\s*(?:№\\s*\\d+\\s*)?${SEP}([^,;.\\n]{2,80})`, "i"),
-    new RegExp(`(?:реб[её]н(?:ок|ку|ка)|больн[а-яё]*)\\s*(?:№\\s*\\d+\\s*)?${SEP}([^,;.\\n]{2,80})`, "i"),
+    new RegExp(`${patientRole}${patientSep}${patientId}`, "i"),
+    new RegExp(`(?:учебн(?:ый|ого|ому|ым|ом|ая|ую|ое)\\s+)?${patientRole}\\s*(?:[-–—№]\\s*\\d+\\s*)?${SEP}([^,;.\\n]{2,80})`, "i"),
   ]);
   const patientFree = firstGroup(text, [
-    /((?:учебн[а-яё]*\s+)?пациент[а-яё]*(?:\s*[-–—]\s*[A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9\-/]*)?)/i,
-    /((?:учебн[а-яё]*\s+)?реб[её]н(?:ок|ку|ка)(?:\s*[-–—]\s*[A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9\-/]*)?)/i,
+    new RegExp(patientIdFree, "i"),
+    new RegExp(`\\b${patientId}\\b`, "i"),
   ]);
   const patientRaw = patientLabeled ?? patientFree;
-  if (patientRaw && !skipIdentity) {
+  if (patientRaw && !skipIdentity && !clearedKeys.has("patient_label")) {
     const value = normalizePatient(trimCandidate(patientRaw, "patient"));
     if (value && !isGenericPatient(value)) {
-      patch.patient_label = value;
-      notes.push(`пациент — ${value}`);
       if (looksLikeFullName(value)) {
+        realNameDetected = true;
         warnings.push(
-          "Похоже на реальные ФИО. Для учебного контура используйте идентификатор вида «учебный пациент-01».",
+          "Похоже на реальные ФИО. Для учебной записи используйте идентификатор вида «учебный пациент-01»; значение не записано.",
         );
+      } else {
+        patch.patient_label = value;
+        notes.push(`Пациент — ${value}`);
       }
     }
   }
 
   const vaccineLabeled = firstGroup(text, [
-    new RegExp(`(?:препарат|вакцина|мибп|иммунобиологическ[а-яё]*\\s+препарат)\\s*(?:№\\s*\\d+\\s*)?(?:[:—–]\\s*|[-–—]\\s+|«\\s*)?([^,;.\\n»]{2,80})`, "i"),
+    new RegExp(
+      `(?:препарат|вакцина|мибп|иммунобиологическ[а-яё]*\\s+препарат)\\s*(?:№\\s*\\d+\\s*)?(?:[:—–]\\s*|[-–—]\\s+|«\\s*)?([^,;\\n»]{2,80})`,
+      "i",
+    ),
   ]);
   const vaccineFrom = firstGroup(text, [
     /(?:прививк[а-яё]*|вакцинац[а-яё]*|вакцин[а-яё]*)\s+(?:от|против)\s+([^,;\n]{2,80})/i,
@@ -274,7 +373,13 @@ function extractPatch(text: string, now: Date): {
   ]);
   let vaccine: string | null = null;
   if (vaccineLabeled) {
-    vaccine = trimCandidate(vaccineLabeled, "vaccine");
+    const candidate = trimCandidate(vaccineLabeled, "vaccine");
+    // «вакцина без дозы» / «препарат не указан» — это не название препарата.
+    if (candidate && !/^(?:без|не)(?:\s|$)/i.test(candidate)) {
+      // «вакцина от гриппа 15.01.2026» → capture даёт «от гриппа»; сохраняем
+      // слово «вакцина», чтобы название читалось как в сообщении.
+      vaccine = /^(?:от|против)(?:\s|$)/i.test(candidate) ? `вакцина ${candidate}` : candidate;
+    }
   } else if (vaccineFrom) {
     vaccine = `прививка от ${trimCandidate(vaccineFrom, "vaccine")}`;
   } else if (vaccineShort) {
@@ -283,7 +388,7 @@ function extractPatch(text: string, now: Date): {
       vaccine = candidate;
     }
   }
-  if (vaccine && vaccine.length >= 2) {
+  if (vaccine && vaccine.length >= 2 && !clearedKeys.has("vaccine_name")) {
     patch.vaccine_name = vaccine;
     notes.push(`препарат/прививка — ${vaccine}`);
   }
@@ -291,7 +396,7 @@ function extractPatch(text: string, now: Date): {
   const series = firstGroup(text, [
     /(?:серия|партия|контрольный\s+номер)\s*(?:[:—–]\s*|[-–—]\s+)?([A-Za-zА-Яа-яЁё0-9][A-Za-zА-Яа-яЁё0-9\-/]{0,39})/i,
   ]);
-  if (series) {
+  if (series && !clearedKeys.has("series")) {
     patch.series = trimCandidate(series);
     notes.push(`серия — ${patch.series}`);
   }
@@ -299,30 +404,42 @@ function extractPatch(text: string, now: Date): {
   const dose = firstGroup(text, [
     /(?:доза|дозировка)\s*(?:[:—–]\s*|[-–—]\s+)?(\d+(?:[.,]\d+)?(?:\s*(?:мл|мг|мкг|г|ед|ме|доз[аы]))?|[^,;.\n]{1,40})/i,
   ]);
-  if (dose) {
+  if (dose && !clearedKeys.has("dose")) {
     patch.dose = trimCandidate(dose);
     notes.push(`доза — ${patch.dose}`);
   }
 
+  const specialistRole =
+    "(?:врач(?:[-\\s]+[а-яё]+){0,4}|медсестр[аы](?:[-\\s]+[а-яё]+){0,4}|фельдшер(?:[-\\s]+[а-яё]+){0,4}|акушерк[аи](?:[-\\s]+[а-яё]+){0,4}|фармацевт(?:[-\\s]+[а-яё]+){0,4}|провизор(?:[-\\s]+[а-яё]+){0,4}|терапевт(?:[-\\s]+[а-яё]+){0,4}|педиатр(?:[-\\s]+[а-яё]+){0,4}|хирург(?:[-\\s]+[а-яё]+){0,4}|невролог(?:[-\\s]+[а-яё]+){0,4}|кардиолог(?:[-\\s]+[а-яё]+){0,4}|стоматолог(?:[-\\s]+[а-яё]+){0,4}|офтальмолог(?:[-\\s]+[а-яё]+){0,4}|оториноларинголог(?:[-\\s]+[а-яё]+){0,4}|гинеколог(?:[-\\s]+[а-яё]+){0,4}|акушер-гинеколог(?:[-\\s]+[а-яё]+){0,4}|эндокринолог(?:[-\\s]+[а-яё]+){0,4}|дерматолог(?:[-\\s]+[а-яё]+){0,4}|психиатр(?:[-\\s]+[а-яё]+){0,4}|фтизиатр(?:[-\\s]+[а-яё]+){0,4}|эпидемиолог(?:[-\\s]+[а-яё]+){0,4}|анестезиолог(?:[-\\s]+[а-яё]+){0,4}|реаниматолог(?:[-\\s]+[а-яё]+){0,4}|дежурант(?:[-\\s]+[а-яё]+){0,4})";
   const specialistLabeled = firstGroup(text, [
     new RegExp(
-      `(?:специалист|исполнитель|ответственн[а-яё]*|врач|медсестр[а-яё]*|фельдшер)\\s*(?:[:—–]\\s*|[-–—]\\s+)([^,;.\\n]{2,80})`,
+      `(?:специалист|исполнитель|должность|врач|медицинск(?:ая|ий)\\s+сестр[аы]|медсестр[аы]|фельдшер)\\s*(?:[:–—]\\s*|[-–—]\\s+)([^,;.\\n]{2,80})`,
       "i",
     ),
+    // "специалист медсестра" / "специалист врач-педиатр" (без разделителя, но роль известна)
+    new RegExp(`(?:специалист|исполнитель)\\s+(${specialistRole})`, "i"),
   ]);
   const specialistFree = firstGroup(text, [
-    /((?:врач|медсестр[а-яё]*|фельдшер)(?:\s+[а-яё]+){0,4})/i,
+    new RegExp(`(${specialistRole})`, "i"),
   ]);
   const specialistRaw = specialistLabeled ?? specialistFree;
-  if (specialistRaw && !skipIdentity) {
-    const value = trimCandidate(specialistRaw).replace(/\s+(?:и|или|а|но|с|на|по)$/i, "");
+  if (specialistRaw && !skipIdentity && !clearedKeys.has("specialist")) {
+    let value = trimCandidate(specialistRaw, "specialist").replace(/\s+(?:и|или|а|но|с|по|на)$/i, "");
+    // Нормализуем регистр первой буквы роли, не ломая остальное.
+    value = value.replace(/^(врач|медсестр[аы]|фельдшер|акушерк[аи]|фармацевт)/i, (m) => m.toLowerCase());
+    // Канонизируем "медицинская сестра" -> "медсестра" в начале, если дальше нет уточнения.
+    value = value.replace(/^медицинская\s+сестра\b/i, "медсестра");
+    value = value.replace(/^медицинский\s+фельдшер\b/i, "фельдшер");
+    value = collapse(value);
     if (value.length >= 2 && !/^(?:специалист|исполнитель)$/i.test(value)) {
-      patch.specialist = value;
-      notes.push(`специалист — ${value}`);
-      if (looksLikeFullName(value)) {
+      if (looksLikeSpecialistRealName(value)) {
+        realNameDetected = true;
         warnings.push(
-          "Похоже на реальные ФИО специалиста. Используйте учебную роль, например «медсестра прививочного кабинета».",
+          "Похоже на реальные ФИО специалиста. Используйте учебную роль, например «медсестра прививочного кабинета»; значение не записано.",
         );
+      } else {
+        patch.specialist = value;
+        notes.push(`Специалист — ${value}`);
       }
     }
   }
@@ -330,7 +447,7 @@ function extractPatch(text: string, now: Date): {
   const age = firstGroup(text, [
     /\b(\d{1,2}\s*(?:лет|год(?:а|ов)?|мес(?:яцев|яца)?))(?![\wа-яё])/i,
   ]);
-  if (age && !patch.age) {
+  if (age && !patch.age && !clearedKeys.has("age")) {
     patch.age = collapse(age);
     notes.push(`возраст — ${patch.age}`);
   }
@@ -338,28 +455,108 @@ function extractPatch(text: string, now: Date): {
   const sexRaw = firstGroup(text, [
     /(?:^|[^\wа-яё])(женский|мужской|женщина|мужчина|девочка|мальчик)(?![\wа-яё])/i,
   ]);
-  if (sexRaw) {
+  if (sexRaw && !clearedKeys.has("sex")) {
     const lower = sexRaw.toLowerCase();
     patch.sex = /женщ|девочк|женск/.test(lower) ? "женский" : "мужской";
     notes.push(`пол — ${patch.sex}`);
   }
 
-  if (/(привив|вакцин|иммуниз|иммунопрофил)/i.test(text)) {
-    patch.event_type = "Профилактическая прививка";
-  } else if (/(осмотр|наблюден|диспансер)/i.test(text)) {
-    patch.event_type = "Осмотр/наблюдение";
+  if (!clearedKeys.has("event_type")) {
+    if (/(привив|вакцин|иммуниз|иммунопрофил)/i.test(text)) {
+      // Если команда очистки относится к другому полю, слово «прививка/вакцина»
+      // может быть частью команды («прививка без дозы»): не меняем тип события
+      // без распознанного препарата.
+      if (clearedKeys.size === 0 || Boolean(vaccine)) {
+        patch.event_type = "Профилактическая прививка";
+      }
+    } else if (/(осмотр|наблюден|диспансер)/i.test(text)) {
+      patch.event_type = "Осмотр/наблюдение";
+    }
   }
 
   if (skipIdentity) {
     warnings.push(
-      "В сообщении есть признаки персональных данных (номер документа, телефона и т.п.). Такие значения не извлекаются: используйте только учебные/обезличенные данные.",
+      "В сообщении есть признаки персональных данных (номер документа, телефона и т.п.). Идентификационные поля (пациент, специалист) не извлекаются; остальные учебные поля разобраны только из явно указанных слов. Используйте только учебные/обезличенные данные.",
     );
   }
   if (partialWithoutYear) {
-    warnings.push("Указан день и месяц без года. Год не подставляю — укажите полную дату, например 15.01.2026.");
+    warnings.push("Дата указана без года. Год не добавляется автоматически: укажите полный год, например 15.01.2026.");
+  }
+  if (shortYearDate) {
+    warnings.push("Год указан двумя цифрами — укажите полный год, например 15.01.2026.");
   }
 
-  return { patch, warnings, notes, partialDate: partialWithoutYear, skipIdentity };
+  return {
+    patch,
+    warnings,
+    notes,
+    partialDate: partialWithoutYear || shortYearDate,
+    shortYearDate,
+    skipIdentity,
+    birthDateDetected,
+    realNameDetected,
+    relativeDate: Boolean(eventHit?.relative),
+  };
+}
+
+interface ClearHit {
+  key: string;
+  label: string;
+}
+
+function extractClears(text: string): ClearHit[] {
+  // Команды очистки: "убери серию", "удали дозу", "очисти возраст", "без серии", "доза не нужна"
+  // ВАЖНО: \b в JS не работает с кириллицей, поэтому используем lookaround по кириллице.
+  const B = "(?<![а-яёА-ЯЁ])";
+  const E = "(?![а-яёА-ЯЁ])";
+  // Отрицание не считается командой: «не уберите серию», «не удалите дозу».
+  const positiveText = text.replace(
+    /(?<![а-яёА-ЯЁ])не\s+(?:убер[а-яё]*|удал[а-яё]*|очист[а-яё]*|сброс[а-яё]*|убра[а-яё]*|без(?=\s))/gi,
+    " ",
+  );
+  const verbSource =
+    "убер(?:и|ите|ть)|удал(?:и|ите|ить)|очист(?:и|ите|ить)|сброс(?:ь|ьте|ить)|убрать|удалить|очистить|сбросить";
+  const verbRe = new RegExp(`${B}(?:${verbSource})${E}`, "i");
+  const verbMatch = verbRe.exec(positiveText);
+  const hasBez = new RegExp(`${B}без\\s+`, "i").test(positiveText);
+  const hasNeNuzhna = /не\s+нужн[аоы]/i.test(positiveText);
+  if (!verbMatch && !hasBez && !hasNeNuzhna) return [];
+
+  // Хвост после глагола очистки до конца предложения или противопоставления
+  // «а/но»: «очисти серию и дозу» очистит оба поля, а «убери серию, а дату
+  // оставь» — только серию. «без серии и дозы» даёт хвост после «без».
+  let verbTail = "";
+  if (verbMatch && verbMatch.index !== undefined) {
+    const rest = positiveText.slice(verbMatch.index + verbMatch[0].length);
+    verbTail = rest.split(/[.;\n]|,\s*(?:а|но)(?![а-яё])/i)[0] ?? "";
+  }
+  let bezTail = "";
+  const bezMatch = new RegExp(`${B}без${E}\\s+([^.;\\n]+)`, "i").exec(positiveText);
+  if (bezMatch?.[1]) bezTail = bezMatch[1];
+
+  const fieldPatterns: Array<{ key: string; label: string; pattern: RegExp }> = [
+    { key: "event_date", label: "Дата события", pattern: /(?:дат[уаые]\s+события|событи[еяю]\s+даты|дат[уаые](?!\s+рождения))/i },
+    { key: "patient_label", label: "Пациент", pattern: /(?:пациент[аоуе]?|реб[её]н(?:ок|ка|ку|ком|ке)|идентификатор(?:\s+пациента)?)/i },
+    { key: "age", label: "Возраст/дата рождения", pattern: /(?:возраст|дат[уаые]\s+рождения|рождени[еяю])/i },
+    { key: "sex", label: "Пол", pattern: /(?<![а-яёА-ЯЁ])пол(?![а-яёА-ЯЁ])/i },
+    { key: "event_type", label: "Тип события", pattern: /(?:тип\s+события|событи[еяю](?!\s+даты))/i },
+    { key: "vaccine_name", label: "Препарат/вакцина", pattern: /(?:препарат|вакцин[уаые]|прививк[уаие])/i },
+    { key: "series", label: "Серия/партия", pattern: /(?:сери[юяие]|парти[юяие])/i },
+    { key: "dose", label: "Доза/дозировка", pattern: /(?:доз[уаые]|дозировк[уаие])/i },
+    { key: "specialist", label: "Специалист/исполнитель", pattern: /(?:специалист[аоуе]?|исполнител[ьяею]|врач[ауеом]?|медсестр[уыае]|роль)/i },
+  ];
+
+  const hits: ClearHit[] = [];
+  for (const field of fieldPatterns) {
+    const p = field.pattern.source;
+    const inVerbTail = verbTail ? new RegExp(`(?:${p})`, "i").test(verbTail) : false;
+    const inBezTail = bezTail ? new RegExp(`(?:${p})`, "i").test(bezTail) : false;
+    const neNuzhna = new RegExp(`(?:${p})\\s+не\\s+нужн[аоы]`, "i").test(positiveText);
+    if (inVerbTail || inBezTail || neNuzhna) hits.push({ key: field.key, label: field.label });
+  }
+
+  const seen = new Set<string>();
+  return hits.filter((h) => (seen.has(h.key) ? false : (seen.add(h.key), true)));
 }
 
 function detectFormCodes(text: string, rules: PipelineRules): { supported: string[]; unsupported: string[] } {
@@ -427,7 +624,9 @@ export function respondToChat(request: ChatRequest): ChatReply {
   const cleanText = collapse(text);
   const chat = rules.chat;
 
-  const asksReset = /(?:^|\s)(?:очист[а-яё]*|сброс[а-яё]*|начн[её]м\s+заново|нов(?:ая|ую)\s+запись)(?:\s|$)/i.test(cleanText);
+  const asksReset =
+    /(?:^|\s)(?:начн[и]?\s+заново|нов(?:ая|ый)\s+запись)(?:\s|$)/i.test(cleanText) ||
+    (/^(?:сброс[ь]?|очист[иь]?|очистить|сбросить)(?:\s+(?:всё|все|запись|форму|поля|данные))?$/i.test(cleanText));
   const asksExample = /(?:^|\s)(?:пример|образец|подстав[а-яё]*\s+пример|заполни\s+пример)(?:\s|$)/i.test(cleanText);
   const asksSign = /(?:подпиши[а-яё]*|автоматическ[а-яё]*\s+подпис[а-яё]*|подпишите\s+за\s+меня)/i.test(cleanText);
   const asksForms = /(?:какие\s+(?:формы|шаблоны)|список\s+(?:форм|шаблонов)|доступные\s+(?:формы|шаблоны))/i.test(
@@ -444,11 +643,22 @@ export function respondToChat(request: ChatRequest): ChatReply {
   );
   const greeting = /^(?:привет|здравствуйте|добрый\s+(?:день|вечер)|hi|hello)[!.,\s]*$/i.test(cleanText);
 
-  const extraction = extractPatch(cleanText, now);
+  const clears = extractClears(cleanText);
+  const clearedKeys = new Set(clears.map((item) => item.key));
+  const clearedLabels = clears.map((item) => item.label);
+  const extraction = extractPatch(cleanText, now, clearedKeys);
   const patch = extraction.patch;
   const formMentions = detectFormCodes(cleanText, rules);
 
+  // Очистка выигрывает у случайно извлечённого значения в том же сообщении.
+  for (const key of clearedKeys) {
+    delete patch[key];
+  }
+
   const mergedBase: DocumentRecord = { ...record, ...patch };
+  for (const key of clearedKeys) {
+    mergedBase[key] = "";
+  }
   const { errors, normalized } = validateDocumentRecord(mergedBase);
   const cleanPatch: DocumentRecord = {};
   for (const key of Object.keys(patch)) {
@@ -456,14 +666,22 @@ export function respondToChat(request: ChatRequest): ChatReply {
     if (value.trim()) cleanPatch[key] = value;
   }
   const merged: DocumentRecord = { ...record, ...cleanPatch };
-  const hasNewValues = Object.keys(cleanPatch).length > 0;
-  const missingFields = rules.record_fields.filter(
-    (field) => field.required && (errors[field.key] || !String(normalized[field.key] ?? "").trim()),
-  );
+  for (const key of clearedKeys) {
+    merged[key] = "";
+  }
+  const hasNewValues = Object.keys(cleanPatch).length > 0 || clearedKeys.size > 0;
+  const missingFields = rules.record_fields.filter((field) => {
+    if (!field.required) return false;
+    if (clearedKeys.has(field.key)) return !String(merged[field.key] ?? "").trim();
+    return errors[field.key] || !String(normalized[field.key] ?? merged[field.key] ?? "").trim();
+  });
   const missing = missingFields.map((field) => field.label);
-  const updatedLabels = rules.record_fields
-    .filter((field) => Object.prototype.hasOwnProperty.call(cleanPatch, field.key))
-    .map((field) => field.label);
+  const updatedLabels = [
+    ...rules.record_fields
+      .filter((field) => Object.prototype.hasOwnProperty.call(cleanPatch, field.key))
+      .map((field) => field.label),
+    ...clearedLabels.filter((label) => !rules.record_fields.some((f) => f.label === label && Object.prototype.hasOwnProperty.call(cleanPatch, f.key))),
+  ];
 
   const warnings: string[] = [...extraction.warnings];
   const parts: string[] = [];
@@ -501,14 +719,24 @@ export function respondToChat(request: ChatRequest): ChatReply {
     parts.push(welcomeText(rules));
   }
 
+    if (clearedLabels.length > 0) {
+    parts.push(`Очистил поля: ${clearedLabels.join(", ")}.`);
+  }
   if (extraction.notes.length > 0) {
     parts.push(`Заполнил из сообщения:\n${extraction.notes.map((note) => `• ${note}`).join("\n")}`);
   }
 
-  if (extraction.partialDate && !missingFields.some((field) => field.key === "event_date")) {
-    // Дата без года не попала в запись, поэтому явно просим её указать.
-    const dateField = rules.record_fields.find((field) => field.key === "event_date");
+  const dateField = rules.record_fields.find((field) => field.key === "event_date");
+  const existingEventDate = String(merged.event_date ?? "").trim();
+  // Дата без года или с двузначным годом не применяется. Если в записи уже
+  // есть валидная дата, не пишем «Не хватает: Дата события»: сообщаем, что
+  // дата не изменена, и не запускаем генерацию до полной даты.
+  const dateNotApplied = extraction.partialDate && Boolean(existingEventDate);
+  if (extraction.partialDate && !missingFields.some((field) => field.key === "event_date") && !existingEventDate) {
     if (dateField) missing.push(dateField.label);
+  }
+  if (dateNotApplied) {
+    parts.push("Дата события не изменена: укажите полную дату, например 15.01.2026.");
   }
   // Готовность считается после обработки даты без года: иначе при уже
   // заполненной дате и сообщении «15 января» ответ одновременно просил бы
@@ -516,17 +744,21 @@ export function respondToChat(request: ChatRequest): ChatReply {
   const ready = missing.length === 0 && Object.keys(errors).length === 0;
 
   let action: ChatAction = "none";
-  // Автоформирование молча не запускаем: при признаках ПДн и при запросе
-  // формы вне каталога сначала нужно, чтобы человек увидел предупреждение и
-  // сам попросил сформировать комплект.
-  const autoBlocked = extraction.skipIdentity || formMentions.unsupported.length > 0;
+  // Автоформирование молча не запускаем: при признаках ПДн (включая дату
+  // рождения), запросе формы вне каталога, относительной дате и очистке полей
+  // сначала нужно, чтобы человек увидел предупреждение и отдельным действием
+  // подтвердил формирование.
+  const suspiciousPii = extraction.skipIdentity || extraction.birthDateDetected || extraction.realNameDetected;
+  const hardBlocked = suspiciousPii || formMentions.unsupported.length > 0;
+  const autoBlocked =
+    hardBlocked || clearedKeys.size > 0 || dateNotApplied || (extraction.relativeDate && !asksGenerate);
   if (asksReset) {
     action = "reset";
     parts.push("Очистил запись и черновики. Опишите новую учебную запись.");
   } else if (asksExample) {
     action = "example";
     parts.push("Подставил учебный пример. Проверьте поля и сформируйте черновики.");
-  } else if (ready && (asksGenerate || (hasNewValues && canAutoGenerate && !autoBlocked))) {
+  } else if (ready && !hardBlocked && (asksGenerate || (hasNewValues && canAutoGenerate && !autoBlocked))) {
     action = "generate";
     parts.push("Запись полная — формирую черновики 5 форм. Дальше проверьте поля и подпишите вручную.");
   }
@@ -540,13 +772,21 @@ export function respondToChat(request: ChatRequest): ChatReply {
       parts.push("Для формирования нужны обязательные поля записи.");
     }
     if (ready && action === "none" && !asksForms && !asksHelp && !asksSign && !asksClinical) {
-      if (extraction.skipIdentity) {
+      if (suspiciousPii) {
         parts.push(
-          "Из-за предупреждения о персональных данных черновики автоматически не формирую. Проверьте запись и нажмите «Сформировать черновики» или напишите «сформируй».",
+          asksGenerate
+            ? "Черновики не формирую, пока вы не проверите предупреждение о персональных данных. Если данные обезличены, напишите «сформируй» ещё раз отдельным сообщением или нажмите «Сформировать черновики»."
+            : "Из-за предупреждения о персональных данных (или похожих на реальные ФИО) черновики автоматически не формирую. Проверьте запись; если данные обезличены, напишите «сформируй» ещё раз отдельным сообщением или нажмите «Сформировать черновики».",
         );
       } else if (formMentions.unsupported.length > 0) {
         parts.push(
-          "Запрос формы вне каталога не запускает формирование комплекта. Если нужны 5 форм учебного каталога, нажмите «Сформировать черновики» или напишите «сформируй».",
+          "Запрос формы вне каталога не запускает формирование комплекта. Если нужны 5 форм учебного каталога, нажмите «Сформировать черновики» или напишите «сформируй» отдельным сообщением.",
+        );
+      } else if (dateNotApplied) {
+        // Пояснение уже добавлено выше — не дублируем «Запись полная».
+      } else if (extraction.relativeDate) {
+        parts.push(
+          "Дата события рассчитана по слову «сегодня/вчера» — проверьте её. Затем нажмите «Сформировать черновики» или напишите «сформируй».",
         );
       } else {
         parts.push(
@@ -580,6 +820,7 @@ export function respondToChat(request: ChatRequest): ChatReply {
     missing,
     updatedLabels,
     hasNewValues,
+    clearedFields: clearedLabels,
   };
 }
 

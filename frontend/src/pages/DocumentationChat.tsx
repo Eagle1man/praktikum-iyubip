@@ -47,17 +47,43 @@ export default function DocumentationChat({
   const [busy, setBusy] = useState(false);
   const logRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const isNearBottomRef = useRef(true);
+  const wasBusyRef = useRef(false);
+
+  function updateNearBottom() {
+    const node = logRef.current;
+    if (!node) return;
+    isNearBottomRef.current = node.scrollHeight - node.scrollTop - node.clientHeight <= 48;
+  }
 
   useEffect(() => {
     const node = logRef.current;
-    if (node) node.scrollTop = node.scrollHeight;
+    if (!node) return;
+    const last = entries[entries.length - 1];
+    const shouldStick = isNearBottomRef.current || last?.role === "user";
+    if (shouldStick) {
+      node.scrollTop = node.scrollHeight;
+      isNearBottomRef.current = true;
+    }
   }, [entries]);
 
+  useEffect(() => {
+    if (wasBusyRef.current && !busy && !disabled) {
+      inputRef.current?.focus();
+    }
+    wasBusyRef.current = busy;
+  }, [busy, disabled]);
+
   const locked = disabled || busy;
+  const showDisabledHint = disabled && !busy;
+  const inputDescribedBy = showDisabledHint
+    ? "docws-chat-input-hint docws-chat-disabled-hint"
+    : "docws-chat-input-hint";
 
   async function send(rawText: string) {
     const text = rawText.trim();
     if (!text || locked) return;
+    isNearBottomRef.current = true;
     setInput("");
     setEntries((prev) => [...prev, { id: nextEntryId("user"), role: "user", text, warnings: [] }]);
     setBusy(true);
@@ -92,15 +118,17 @@ export default function DocumentationChat({
       ]);
     } finally {
       setBusy(false);
-      inputRef.current?.focus();
     }
   }
 
   function handleResetDialogue() {
     if (locked) return;
+    isNearBottomRef.current = true;
     setEntries([welcomeEntry()]);
     setInput("");
-    inputRef.current?.focus();
+    requestAnimationFrame(() => {
+      if (!disabled) inputRef.current?.focus();
+    });
   }
 
   return (
@@ -136,6 +164,8 @@ export default function DocumentationChat({
         aria-relevant="additions"
         aria-label="Диалог с ассистентом"
         aria-busy={busy}
+        tabIndex={0}
+        onScroll={updateNearBottom}
       >
         {entries.map((entry) => (
           <div
@@ -157,11 +187,17 @@ export default function DocumentationChat({
           </div>
         ))}
         {busy ? (
-          <p className="docws-chat__pending" role="status">
+          <p className="docws-chat__pending">
             Ассистент обрабатывает сообщение…
           </p>
         ) : null}
       </div>
+
+      {showDisabledHint ? (
+        <p className="docws-chat__disabled-hint" id="docws-chat-disabled-hint" role="note">
+          Ассистент недоступен, пока выполняется операция или рабочий стол заблокирован. При необходимости войдите в систему.
+        </p>
+      ) : null}
 
       <form
         className="docws-chat__composer"
@@ -191,7 +227,7 @@ export default function DocumentationChat({
             }
           }}
           disabled={locked}
-          aria-describedby="docws-chat-input-hint"
+          aria-describedby={inputDescribedBy}
         />
         <div className="docws-chat__composer-row">
           <button
