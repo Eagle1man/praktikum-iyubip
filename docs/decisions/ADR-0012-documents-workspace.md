@@ -3,7 +3,7 @@
 - **Статус:** Принято. Решение зафиксировано; код и документация синхронизируются по факту реализации, проверка — при приёмке.
 - **Дата:** 2026-12-19.
 - **Контекст:** после ADR-0011 модуль `/documentation` давал справочник (принципы, каталог форм, демо-пайплайн), но не давал рабочий кабинет для реальной учебной работы с документами на машине/ВМ. Нужен локальный контур «файл или ручная запись -> черновики связанных форм -> проверка человеком -> подтверждённый экспорт» для CPU-only ВМ без облака. Система учебная: не ставит диагнозы, не выдаёт готовый медицинский документ и не заменяет специалиста.
-- **Связанные документы:** `docs/decisions/ADR-0011-documentation-module.md`, `docs/decisions/ADR-0005-content-pipeline.md`, `docs/decisions/ADR-0009-simulation-trainer-nedo.md`, `docs/decisions/OPEN_DECISIONS.md` (V-001, D10), `docs/DOCUMENTS_WORKSPACE.md`, `docs/LAYER5_DOCUMENTATION.md`, `docs/api.md`, `docs/architecture.md`, `docs/UI_V2.md`, `docs/P1_STATUS.md`, `content/documentation/pipeline_rules.json`, `content/documentation/SCHEMA.md`, `AGENTS.md`.
+- **Связанные документы:** `docs/decisions/ADR-0014-documents-workspace-guards.md`, `docs/decisions/ADR-0011-documentation-module.md`, `docs/decisions/ADR-0005-content-pipeline.md`, `docs/decisions/ADR-0009-simulation-trainer-nedo.md`, `docs/decisions/OPEN_DECISIONS.md` (V-001, D10), `docs/DOCUMENTS_WORKSPACE.md`, `docs/LAYER5_DOCUMENTATION.md`, `docs/api.md`, `docs/architecture.md`, `docs/UI_V2.md`, `docs/P1_STATUS.md`, `content/documentation/pipeline_rules.json`, `content/documentation/SCHEMA.md`, `AGENTS.md`.
 
 ---
 
@@ -51,6 +51,7 @@
 - Клиент: `frontend/src/api/documentEngine.ts` (правила/парсинг/генерация/валидация/HTML-экспорт), `frontend/src/api/documentDemo.ts` (localStorage), `frontend/src/api/client.ts` (переключение demo/VM).
 - Demo (`VITE_DEMO_MODE=true`): localStorage (`praktikum.documentSets.v1`), разбор только TXT/MD/CSV/JSON; DOCX/PDF недоступны и направляют на VM/backend. Нет auth/CSRF/общего доступа.
 - VM-режим: backend + SQLite, вход через `/login`, cookie+CSRF.
+- Целостность UI (ADR-0014): устаревшие ответы операций рабочего стола игнорируются (latest-wins для списка/открытия/разбора, привязка сохранения/подписания к `setId`, синхронные in-flight guard'ы); при несохранённых правках (`dirty`) разрушительные действия требуют подтверждения в модальном диалоге; после открытия сохранённого комплекта рабочий источник новой генерации сбрасывается в `manual` до новой загрузки файла. Панели вкладок не размонтируются при переключении.
 
 ### 2.6. Локальная модель (опционально)
 
@@ -83,6 +84,7 @@
 - Локальная LLM не подключена (MVP mock) — «умное» извлечение ограничено детерминированными правилами.
 - `source_text`/record/forms хранятся в БД; политика retention/backup/очистки требует решения владельца (D10).
 - Безопасность/ПДн: только учебные/обезличенные данные; demo хранит данные в localStorage браузера.
+- До ADR-0014 существовал риск перезаписи состояния устаревшим ответом, молчаливой потери `dirty`-правок и утечки provenance открытого комплекта в новую генерацию; после ADR-0014 это закрывается на уровне UI-оркестрации и требует регрессионной проверки e2e/unit. Автосохранения нет; `dirty` покрывает только правки форм/названия комплекта.
 
 ## 5. Проверка
 

@@ -205,7 +205,7 @@
 | `frontend/public/favicon.svg` | 5 | нет (0) | **повреждён**: aria-label заменён на `?` |
 | `frontend/dist/index.html`, `dist/og.svg`, `dist/favicon.svg` | 76/18/1 runs | нет | отражают повреждённый source |
 
-Пример (факт, из `frontend/index.html`): `content="????????? ? ????????? ..."` вместо русского описания.
+Пример (факт, из `frontend/index.html`): `content="[повреждённый текст] ..."` вместо русского описания.
 
 Файлы `frontend/src/**` с `??`: совпадения соответствуют легитимному оператору nullish coalescing (`??`) в TS/TSX (проверено по контексту); кириллица в исходниках `src` читается как UTF-8.
 
@@ -326,7 +326,7 @@
 
 | Находка | Статус | Что сделано |
 |---|---|---|
-| Кириллица в `frontend/index.html`, `frontend/public/favicon.svg`, `og.svg`, `site.webmanifest` заменена на `?` | **исправлено** | Текст восстановлен по проверенным источникам (`git show HEAD:frontend/index.html`) и фактам проекта. Повторный скан всех 158 файлов `.ts/.tsx/.css/.html/.svg/.json/.md/.py` — последовательностей `???` в коде и контенте нет |
+| Кириллица в `frontend/index.html`, `frontend/public/favicon.svg`, `og.svg`, `site.webmanifest` заменена на `?` | **исправлено** | Текст восстановлен по проверенным источникам (`git show HEAD:frontend/index.html`) и фактам проекта. Повторный скан всех 158 файлов `.ts/.tsx/.css/.html/.svg/.json/.md/.py` — последовательностей `?` `?` `?` в коде и контенте нет |
 | Битый CSS-комментарий `pages/CaseSession.css:1-2` | **исправлено** | Комментарий закрыт корректно; предупреждения `css-syntax-error` при сборке исчезли |
 | Классы кнопок `btn-primary` / `btn-secondary` вместо `btn--primary` / `btn--secondary` | **исправлено** | `pages/CaseSession.tsx:254`, `pages/Compare.tsx:272,275` |
 | 15 классов используются в разметке, но правил нет | **исправлено** | Добавлены базовые правила: `cases-head__main`, `cases-callout__content`, `compare-lose__body`, `cs-chat-meta`, `debrief-score-cell`, `debrief-comment-cell`, `explain-grid`, `explain-detail-card`, `explain-step`, `models-hero__eyebrow/title/lead`, `models-loading`, `tabs__label`, `vision-form`, `vision-result__limitations` |
