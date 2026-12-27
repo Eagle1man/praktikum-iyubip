@@ -17,7 +17,7 @@
 Рабочая оболочка оформлена в светлой теме UI v2 «Клиническая бумага»: горизонтальная шапка `.app-header` с навигацией и мобильным drawer (левой тёмной навигации `shell-rail` больше нет). Публичная часть (лендинг, «Для организаций») — светлая «бумажная» поверхность. Интерфейс работает в локальном режиме и в demo-режиме на GitHub Pages.
 
 - Маршруты: `/` (публичный лендинг), `/for-hospitals` («Для организаций»), `/cases` (библиотека кейсов), `/explain` (атлас схем), `/models` (реестр моделей), `/vision` (VQA по изображению), `/compare` (сравнение режимов), `/documentation` (учебный модуль «Автоматизация медицинской документации»).
-- Атлас схем (`/explain`) содержит интерактивные SVG-схемы с пояснениями; материалы учебные и требуют проверки специалистом.
+- Атлас схем (`/explain`) содержит 7 учебных записей (манифест `frontend/src/atlas/manifest.json`: heart, tooth, larynx, brain, abdomen, pelvis, skeleton) с интерактивными SVG/3D-пластинами и пояснениями; материалы учебные и требуют проверки специалистом.
 - В demo-режиме на GitHub Pages backend не требуется: интерфейс использует встроенные демо-данные.
 - Демо: https://eagle1man.github.io/praktikum-iyubip/
 - Подробнее: [docs/UI.md](docs/UI.md), [docs/UI_V2.md](docs/UI_V2.md), [docs/ATLAS.md](docs/ATLAS.md).
@@ -59,8 +59,8 @@ MVP стартует с сестринского дела; кейсы по ст�
 - React + TypeScript интерфейс: список кейсов, сессия, разбор.
 - **Слой 5 (учебный модуль документации):** `/documentation` — рабочий стол документов (чат-ассистент по локальным правилам, загрузка файла/ручная запись → разбор → 5 черновиков → проверка/правка → подтверждение и подпись человеком → печать/HTML; сохранённые комплекты; на ВМ backend + SQLite + вход, в demo — браузер/`localStorage`) и вкладка «Справочник» (принципы + каталог 55 форм). Контент `content/documentation/` (`principles.json`, `pipeline_rules.json`, `forms/*.json`), API `GET /api/documentation` + `/api/documents/*`, demo-снимки документации и правил. Учебная симуляция, не медизделие; локальная LLM в MVP не подключена (детерминированные правила + mock).
 - 3 синтетических кейса (сестринское дело, стоматология, фармация) и чек-листы к ним.
-- SQLite для локального запуска; PowerShell-скрипты `install` / `start` / `health` для Windows.
-- Backend-тесты: `pytest` (включая модуль документации и рабочий стол документов: `tests/test_documentation.py`, `tests/test_documents.py`); frontend typecheck (`tsc --noEmit`) проходит; `ruff` и `mypy` strict — чисто. Актуальные результаты прогона — в отчёте приёмки.
+- SQLite для локального запуска; PowerShell-скрипты `install` / `start` / `health` / `stop` для Windows (см. [docs/OPERATIONS.md](docs/OPERATIONS.md)).
+- Backend-тесты: `pytest` (включая модуль документации и рабочий стол документов: `tests/test_documentation.py`, `tests/test_documents.py`, `tests/test_api_contract.py`, `tests/test_security_hardening.py`, `tests/test_db_ops.py`, `tests/test_cases_content.py`, `tests/test_local_ai_config.py`, `tests/test_ops_scripts.py`); frontend typecheck (`tsc --noEmit`) проходит; `ruff check app tests` и `mypy app` strict — чисто. Фактические проверки на 2026-12-27 (ветка `feat/full-readiness`, коммит `ab5fec4`): backend `pytest -q` — **192 passed, 1 skipped** (193 собрано); demo-сборка (`VITE_DEMO_MODE=true`, `VITE_BASE_PATH=/`) — OK; e2e `/documentation` — **184/184**, `check_landing.mjs --no-shots` — **67/67** (на свежей demo-сборке, preview :4194); `node scripts/check_chat_intake.mjs` — 149/149; `node scripts/check_workspace_guards.mjs` — 32/32; `node scripts/check_3d_bundle.mjs` — PASS; `node scripts/check_text_encoding.mjs` — OK (235 файлов); `python scripts/validate_documentation.py`, `validate_content.py`, `validate_atlas.py` — PASS; `sync_demo_documentation.mjs --check`, `sync_demo_content.mjs --check` — OK.
 
 ### Далее (по ТЗ, не реализовано)
 
@@ -120,9 +120,12 @@ React + Vite  ──HTTP/JSON──>  FastAPI
 
 ```powershell
 .\scripts\install.ps1   # venv, зависимости backend/frontend, .env из .env.example
-.\scripts\start.ps1     # backend :8000 + frontend :5173
+.\scripts\start.ps1     # backend :8000 + frontend :5173 (PID-файлы в .run/)
 .\scripts\health.ps1    # проверка /api/health и frontend
+.\scripts\stop.ps1      # безопасная остановка только процессов проекта (dry-run: -WhatIf)
 ```
+
+Подробнее о запуске, остановке, PID-файлах и `create_user.py` — [docs/OPERATIONS.md](docs/OPERATIONS.md). Скрипты `.ps1` выводят сообщения на ASCII, чтобы корректно работать в PowerShell 5.1 без UTF-8 BOM.
 
 Вручную:
 
@@ -173,11 +176,10 @@ node scripts/check_landing.mjs --base http://localhost:4173 --no-shots
 Создать учётную запись (после установки зависимостей):
 
 ```powershell
-# пароль сгенерируется и будет показан один раз
-backend\.venv\Scripts\python.exe scripts\create_user.py --email teacher@example.org --name "Преподаватель" --role teacher
+backend\.venv\Scripts\python.exe scripts\create_user.py --email teacher@example.org --name "Преподаватель" --role teacher --password "StrongPass123!"
 ```
 
-Пароль можно задать явно: `--password "..."`. Роли: `student`, `teacher`, `methodist`, `admin`.
+Пароль можно передать через `--password "..."` или ввести интерактивно (getpass); скрипт не печатает пароль и хеш. Для существующего пользователя обновление имени/роли — с `--force`, смена пароля — с `--force --reset-password`. Роли: `student`, `teacher`, `methodist`, `admin`. Обёртка `backend\scripts\create_user.py` делегирует в тот же скрипт.
 
 Вход в интерфейсе — `/login`. Каталог кейсов и сессии доступны только после входа; демо-сборка на GitHub Pages работает без backend и без входа.
 

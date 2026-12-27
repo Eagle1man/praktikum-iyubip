@@ -59,19 +59,21 @@
    │  /api (cookie + CSRF для защищённых эндпоинтов)
    ▼
 FastAPI
-   ├─ /auth         вход/выход/текущий пользователь (публичный: login)
-   ├─ /cases        каталог и публичная проекция кейса
-   ├─ /sessions     сессия: старт, сообщение, действие, разбор
-   ├─ /models       реестр моделей
-   ├─ /vision       учебный анализ изображения (mock)
-   └─ /health       состояние компонентов
+   ├─ /auth          вход/выход/текущий пользователь (публичный: login)
+   ├─ /cases         каталог и публичная проекция кейса
+   ├─ /sessions      сессия: старт, сообщение, действие, разбор
+   ├─ /models        реестр моделей
+   ├─ /vision        учебный анализ изображения (mock)
+   ├─ /documentation справочник Слоя 5 (публичный)
+   ├─ /documents     рабочий стол документов (auth+CSRF, owner/admin)
+   └─ /health        состояние компонентов
    │
-   ├─ Auth/Deps     cookie-сессия, CSRF, роли, проверка владения сессией
-   ├─ CaseEngine    состояние сессии в БД, red flags, события
-   ├─ Scoring       детерминированный черновик оценки
-   ├─ Repositories  users/auth/sessions/audit (SQLAlchemy async)
-   ├─ Providers     LLMProvider / VisionProvider (mock | real)
-   └─ ModelRegistry карточки моделей и ограничений
+   ├─ Auth/Deps      cookie-сессия, CSRF, роли, проверка владения сессией
+   ├─ CaseEngine     состояние сессии в БД, red flags, события
+   ├─ Scoring        детерминированный черновик оценки
+   ├─ Repositories   users/auth/sessions/audit/documents (SQLAlchemy async)
+   ├─ Providers      LLMProvider / VisionProvider (mock | real)
+   └─ ModelRegistry  карточки моделей и ограничений
    │
    └─ SQLite (dev/MVP) / PostgreSQL-совместимая схема через SQLAlchemy + Alembic
 ```
@@ -100,12 +102,13 @@ FastAPI
 
 ## 6. API-эндпоинты
 
-Публичные (без входа): `/api/health`, `/api/models`, `/api/auth/login`. Остальные эндпоинты требуют аутентифицированную сессию (cookie `praktikum_sid`) и для изменяющих методов — CSRF-заголовок `X-CSRF-Token` (double-submit с cookie `praktikum_csrf`).
+Публичные (без входа): `/api/health`, `/api/models`, `/api/documentation`, `/api/auth/login`. Остальные эндпоинты требуют аутентифицированную сессию (cookie `praktikum_sid`) и для изменяющих методов — CSRF-заголовок `X-CSRF-Token` (double-submit с cookie `praktikum_csrf`).
 
 | Метод | Путь | Тело | Ответ | Доступ |
 |---|---|---|---|---|
-| GET | `/api/health` | — | статус, провайдеры, режим, число моделей | публичный |
+| GET | `/api/health` | — | статус (`ok/degraded`), провайдеры/режим, `models_count`, `database`, `llm_status`, `vision_status` | публичный |
 | GET | `/api/models` | — | `ModelInfo[]` | публичный |
+| GET | `/api/documentation` | — | учебный контент Слоя 5 (принципы/каталог форм) | публичный |
 | POST | `/api/auth/login` | `{email, password}` | `UserPublic` + установка auth-cookie | публичный |
 | POST | `/api/auth/logout` | — | `204`, отзыв текущей auth-сессии | авторизованный + CSRF |
 | GET | `/api/auth/me` | — | `UserPublic` текущего пользователя | авторизованный |
@@ -117,8 +120,9 @@ FastAPI
 | POST | `/api/sessions/{id}/action` | `{action_id, note?}` | `SessionState` | авторизованный + CSRF |
 | POST | `/api/sessions/{id}/debrief` | — | `ScoreReport` (черновик) | авторизованный + CSRF |
 | POST | `/api/vision/analyze` | multipart: `file`, `question` | `VisionResult` | авторизованный + CSRF |
+| POST/GET | `/api/documents/parse`, `/api/documents/sets...` | JSON/multipart (по операции) | разбор, CRUD комплектов, approve, HTML-экспорт | авторизованный + CSRF (owner/admin) |
 
-Ограничения vision: `jpeg/png/webp`, ≤ 5 МБ, максимум 1 500 символов, изображения не хранятся и не логируются, статус всегда `provisional`/`requires_verification`.
+Ограничения vision: `jpeg/png/webp`, ≤ 5 МБ, максимум 500 символов, изображения не хранятся и не логируются, статус всегда `provisional`/`requires_verification`.
 
 `SessionState` содержит `available_actions` и `vitals` — публичную проекцию игровой механики для живого ответа интерфейса.
 
@@ -128,18 +132,21 @@ FastAPI
 
 ### 7.1. Маршруты
 
-| Путь | Страница | Назначение |
-|---|---|---|
-| `/` | `Landing` | витрина, схема маршрутизации запроса, метрики, кейсы, модели |
-| `/cases`, `/app` | `CaseLibrary` | поиск, фильтры, плитка/список |
-| `/cases/:id` | `CaseSession` | рабочее место: пациент, монитор, диалог, действия, события |
-| `/sessions/:id/debrief` | `Debrief` | черновик разбора, критерии, печать |
-| `/explain` | `ExplainIndex` | атлас схем: поиск, категории |
-| `/explain/:slug` | `ExplainDetail` | интерактивная схема |
-| `/models` | `Models` | реестр моделей, статусы, ограничения |
-| `/vision` | `Vision` | учебный анализ изображений (mock) |
-| `/compare` | `Compare` | сравнение с конкурентами и честные ограничения |
-| `*` | `NotFound` | 404 |
+| Путь | Страница | Доступ (SPA) | Назначение |
+|---|---|---|---|
+| `/` | `Landing` | публичный | витрина, вход в разделы |
+| `/for-hospitals` | `ForHospitals` | публичный | страница для организаций/площадок практики |
+| `/explain` | `ExplainIndex` | публичный | атлас: каталог учебных записей/схем |
+| `/explain/:slug` | `ExplainDetail` | публичный | интерактивная схема/пластина (2D/3D где доступно) |
+| `/models` | `Models` | публичный | реестр моделей, статусы, ограничения |
+| `/vision` | `Vision` | публичный | учебный анализ изображений (mock/настроенный provider) |
+| `/compare` | `Compare` | публичный | сравнение и честные ограничения |
+| `/documentation` | `Documentation` | публичный | рабочий стол документов + справочник (Слой 5) |
+| `/login` | `Login` | публичный | вход в учётную запись |
+| `/cases`, `/app` | `CaseLibrary` | после входа | поиск, фильтры, каталог кейсов |
+| `/cases/:id` | `CaseSession` | после входа | рабочее место: пациент, диалог, действия, события |
+| `/sessions/:id/debrief` | `Debrief` | после входа | черновик разбора, критерии, печать |
+| `*` | `NotFound` | публичный | 404 |
 
 Страницы загружаются лениво (`React.lazy`), стартовый JS — около 181 КБ (gzip ~60 КБ), каждая страница — отдельный чанк.
 
@@ -152,10 +159,10 @@ FastAPI
 | UI-кит | `components/ui/*` | 19 компонентов: Button, Badge, Card, Panel, Stat, Meter, Ring, Tabs, Field, Modal, Tooltip, Timeline, Steps, Callout и др. |
 | Оболочка | `components/Layout.tsx`, `components/shell.css` | рейка, мобильное меню, статус, дисклеймер |
 | Движение | `motion/*` | Reveal, PageTransition, ScrollProgress, useCountUp, reduced-motion |
-| Схемы | `explain/*` | движок `ExplainerDiagram`, типы, стили |
+| Атлас/схемы | `atlas/*`, `explain/*` | атлас (manifest/каталог/2D-3D пластины) и движок объясняющих схем |
 | Страницы | `pages/*.tsx` + `pages/*.css` | экраны и их локальные стили |
 
-Дизайн: тёмный «инженерный лист» — сетка, линии-волоски, моноширинные метки, нумерованные выноски, почти нулевые радиусы. Контракт зафиксирован в `frontend/DESIGN_CONTRACT.md`.
+Дизайн: светлая UI v2 «Клиническая бумага» — тёплый фон, белые карточки, тонкие линии, глубокий teal-акцент; системные шрифты, без внешних CDN. Подробности — `docs/UI_V2.md`, `docs/UI.md`.
 
 ### 7.3. Demo-режим
 
@@ -169,7 +176,8 @@ FastAPI
 | Кейсы (источник истины) | `content/cases/*.json` | кейс в формате `CaseDetail` (patient_card, vitals, fact_sheet, actions, checklist, red_flags и др.) | единый источник для backend и для синхронизации demo |
 | Чек-листы (внешние/материалы) | `content/checklists/*.checklist.json` | `case_id`, `items[]` | материалы по чек-листам; runtime-проверка кейсов опирается на поля кейса в `content/cases` |
 | Рубрика | `content/rubric.md` | Markdown | общие критерии |
-| Атлас | `frontend/src/explain/diagrams/*.ts` | `DiagramDoc` | 6 схем: сердце, лёгкие, зуб, таз, рецептурный бланк, архитектура |
+| Атлас (пластины) | `frontend/src/atlas/manifest.json`, `frontend/src/atlas/*` | манифест/компоненты | 7 записей: heart, tooth, larynx, brain, abdomen, pelvis, skeleton |
+| Explain-схемы | `frontend/src/explain/diagrams/*.ts` | `DiagramDoc` | 2 схемы: `prescription`, `platform` (зарегистрированы в `diagrams/index.ts`) |
 | Demo-данные | `frontend/src/api/generated-cases.json` + `frontend/src/api/demo.ts` | JSON + TypeScript | demo читает сгенерированный JSON; синхронизация из `content/cases` скриптом |
 
 ### 8.1. Источник контента (после P1)
@@ -231,7 +239,7 @@ FastAPI
 - аутентификация по логину/паролю, cookie-сессия, CSRF, роли (`student/teacher/methodist/admin`), проверка владения сессией, аудит событий;
 - реестр моделей, health, публичная проекция кейса;
 - frontend: есть экран входа; demo-режим без backend сохраняется;
-- атлас из 6 схем, включая «Дыхательную систему»;
+- атлас: 7 записей в `frontend/src/atlas/manifest.json` (heart, tooth, larynx, brain, abdomen, pelvis, skeleton) + explain-схемы `platform`/`prescription`;
 - тёмный инженерный интерфейс, мобильная версия, печать разбора, горячие клавиши, reduced-motion.
 
 **Не работает / отсутствует:**
@@ -300,7 +308,8 @@ frontend/
     api/            client.ts (контракт), demo.ts/generated-cases.json (demo)
     auth/           клиентская auth-сессия
     components/     Layout, UI-кит, состояния, горячие клавиши
-    explain/        движок схем, типы, 6 схем
+    atlas/          атлас: manifest, каталог, 2D/3D пластины, ассеты
+    explain/        движок explain-схем, типы, diagrams (platform, prescription)
     motion/         анимации без библиотек
     pages/          страницы (в т.ч. Login) + CSS
     styles/         токены, база, печать

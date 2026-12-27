@@ -1,5 +1,7 @@
 # TEST_BASELINE (T0.0)
 
+> **Исторический срез T0.0 сохранён ниже без переписывания.** Актуальное состояние на 2026-12-27 зафиксировано в разделе «Актуальное состояние (дополнение)» в конце файла.
+
 Дата фиксации: 2026-12-10 (локальный запуск).
 Репозиторий: `D:\praktikum-iyubip`, ветка `feat/redesign-engineering`, HEAD `10efbee`.
 Рабочее дерево на момент проверки: грязное (есть незакоммиченные изменения пользователя/других задач) — **не трогалось**. Изменения в рамках T0.0: только этот файл.
@@ -195,3 +197,16 @@ Exit code **0**.
 - Сетевые/внешние сервисы не требовались; реальные LLM/embedding/ASR/TTS не проверялись (в проекте mock-провайдеры).
 - Временные артефакты сборки появились в `frontend/dist/` (результат `npm run build`) — не коммитить/не удалялось в рамках отчёта; `backend/.pytest_cache` может обновляться pytest.
 - Незакоммиченные изменения пользователя не откатывались и не включались в отчёт как сделанные в T0.0.
+
+## Актуальное состояние (дополнение, 2026-12-27)
+
+- **Ветка/коммит:** `feat/full-readiness`, `ab5fec4` (волна 4; ранее `d69ec33`), рабочее дерево после коммитов чистое.
+- **Backend:** `cd backend; .\.venv\Scripts\python.exe -m pytest -q` → **192 passed, 1 skipped, 2 warnings** (193 теста собрано; warnings — deprecation из зависимостей, не из кода проекта). `ruff check app tests scripts migrations` и `mypy app` — чисто.
+- **Frontend:** `tsc --noEmit` — OK; demo-сборка (`VITE_DEMO_MODE=true`, `VITE_BASE_PATH=/`) — OK (manualChunks: отдельные `atlas`/`three`/`react-vendor`/`vendor`); `node scripts/check_3d_bundle.mjs` — PASS (3D/atlas-чанки в лимите, внешних загрузок нет).
+- **Контент/атлас:** `python scripts/validate_documentation.py` → PASS (55 форм, 6 файлов, 5 шаблонов); `validate_content.py` → PASS (3/3 кейса); `validate_atlas.py` → PASS (7 записей); `sync_demo_documentation.mjs --check` и `sync_demo_content.mjs --check` → OK.
+- **Кодировка:** `node scripts/check_text_encoding.mjs` → OK (235 файлов, маркеры не найдены).
+- **Guard'ы рабочего стола:** `node scripts/check_workspace_guards.mjs` → 32/32 OK.
+- **Чат-интейк:** `node scripts/check_chat_intake.mjs` → 149/149 OK.
+- **E2E на свежей demo-сборке (preview :4194):** `node scripts/check_documents_workspace.mjs --base http://127.0.0.1:4194 --no-shots` → **184/184 OK**; `node scripts/check_landing.mjs --base http://127.0.0.1:4194 --no-shots` → **67/67 OK**.
+- **Требует ручной проверки:** скринридер/клавиатура, узкие экраны 320/360 px и контраст на реальном рендере; реальный запуск install/start/health/stop на чистой машине; реальная LLM/GPU (mock-only).
+- **Исторический контекст:** числа и наблюдения T0.0 выше относятся к 2026-12-10 (`10efbee`, `feat/redesign-engineering`) и сохранены как срез.

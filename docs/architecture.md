@@ -200,7 +200,7 @@
 
 | Endpoint(ы) | Auth/CSRF | Назначение |
 |---|---|---|
-| `GET /api/health` | public | Состояние backend, режим провайдеров, models_count, DB check (`SELECT 1` с таймаутом 1с). |
+| `GET /api/health` | public | Состояние backend: `status` (`ok/degraded`), провайдеры/режим, `models_count`, `database`, `llm_status`, `vision_status` (DB check `SELECT 1` с таймаутом 1с). |
 | `GET /api/models` | public | Реестр моделей (`services/model_registry.py`). |
 | `GET /api/documentation` | public | Учебный контент Слоя 5 «Автоматизация медицинской документации» (`services/documentation_store.py`, `content/documentation/`). |
 | `POST /api/documents/parse`, `POST/GET /api/documents/sets`, `GET/PATCH /api/documents/sets/{set_id}`, `POST /api/documents/sets/{set_id}/approve`, `GET /api/documents/sets/{set_id}/export` | protected (`get_current_user` + `verify_csrf`) | Рабочий стол документов (7 маршрутов): разбор файла, создание/список/чтение/правка комплекта, явное подтверждение человеком, HTML-экспорт. |
