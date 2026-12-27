@@ -300,6 +300,13 @@ class CDP {
     list.push(handler);
     this.eventHandlers.set(method, list);
   }
+  off(method, handler) {
+    const list = this.eventHandlers.get(method);
+    if (!list) return;
+    const next = list.filter((h) => h !== handler);
+    if (next.length > 0) this.eventHandlers.set(method, next);
+    else this.eventHandlers.delete(method);
+  }
   send(method, params = {}, timeoutMs = 15000) {
     const id = ++this.id;
     return new Promise((resolve, reject) => {
@@ -1075,13 +1082,762 @@ async function checkPrintArea(cdp) {
 }
 
 async function reloadPage(cdp, baseUrl) {
-  await cdp.send("Page.reload", { ignoreCache: false });
+  // При dirty вкладка подписывается на beforeunload: без подтверждения диалога
+  // Page.reload зависает и Runtime.evaluate не отвечает. Подтверждаем уход со страницы,
+  // как это делает пользователь, нажавший «Покинуть страницу» Chrome.
+  // Page.reload возвращается до фактической замены документа, поэтому ждём исчезновения
+  // маркера старого документа, а не только readyState (иначе можно принять ещё не
+  // перезагруженную страницу и снять обработчик диалога слишком рано).
+  const marker = `reload-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  await evaluate(cdp, `(() => { try { window.__docwsReloadMarker = ${JSON.stringify(marker)}; } catch {} return true; })()`);
+  const onDialog = (params) => {
+    if (params && params.type === "beforeunload") {
+      cdp.send("Page.handleJavaScriptDialog", { accept: true }, 5000).catch(() => {});
+    }
+  };
+  cdp.on("Page.javascriptDialogOpening", onDialog);
+  try {
+    await cdp.send("Page.reload", { ignoreCache: false });
+    await poll(async () => {
+      const markerGone = await evaluate(cdp, `(() => {
+        if (document.readyState !== "complete") return false;
+        if (window.__docwsReloadMarker === ${JSON.stringify(marker)}) return false;
+        return Boolean(document.querySelector(".docws"));
+      })()`, { timeoutMs: 8000 });
+      return markerGone === true;
+    }, { timeoutMs: 20000, intervalMs: 200, label: "reload ready" });
+    await sleep(800);
+  } finally {
+    cdp.off("Page.javascriptDialogOpening", onDialog);
+  }
+}
+
+
+async function pressEscape(cdp) {
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+  await cdp.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27, nativeVirtualKeyCode: 27 });
+}
+
+async function modalState(cdp) {
+  return evaluate(cdp, `(() => {
+    const dialog = document.querySelector('.modal__dialog[role="dialog"]');
+    const title = document.querySelector('.modal__title');
+    const confirm = document.querySelector('#docws-discard-confirm');
+    const text = document.querySelector('#docws-discard-confirm-text');
+    const cancel = document.querySelector('#docws-confirm-cancel');
+    const discard = document.querySelector('#docws-confirm-discard');
+    const backdrop = document.querySelector('.modal__backdrop');
+    const close = document.querySelector('.modal__close');
+    return {
+      open: Boolean(dialog),
+      title: title ? (title.innerText || title.textContent || '').trim() : null,
+      titleIncludes: Boolean(title && ((title.innerText || title.textContent || '').includes('Несохранённые изменения'))),
+      hasConfirm: Boolean(confirm),
+      confirmText: text ? (text.innerText || text.textContent || '').trim().slice(0, 300) : null,
+      hasCancel: Boolean(cancel),
+      hasDiscard: Boolean(discard),
+      cancelText: cancel ? (cancel.innerText || cancel.textContent || '').trim() : null,
+      discardText: discard ? (discard.innerText || discard.textContent || '').trim() : null,
+      hasBackdrop: Boolean(backdrop),
+      hasClose: Boolean(close),
+      activeId: document.activeElement ? (document.activeElement.id || null) : null,
+    };
+  })()`);
+}
+
+async function waitForModalOpen(cdp, timeoutMs = 5000) {
+  return poll(async () => {
+    const st = await modalState(cdp);
+    if (st.open && st.hasConfirm && st.hasCancel && st.hasDiscard) return st;
+    return null;
+  }, { timeoutMs, intervalMs: 100, label: "discard confirm modal open" });
+}
+
+async function waitForModalClosed(cdp, timeoutMs = 5000) {
+  return poll(async () => {
+    const st = await modalState(cdp);
+    if (!st.open && !st.hasConfirm) return true;
+    return null;
+  }, { timeoutMs, intervalMs: 100, label: "discard confirm modal closed" });
+}
+
+async function isSaveEnabled(cdp) {
+  return evaluate(cdp, `(() => {
+    const btn = Array.from(document.querySelectorAll('button')).find((b) => ((b.innerText || b.textContent || '').replace(/\\s+/g, ' ').trim()) === 'Сохранить изменения');
+    if (!btn) return null;
+    return !btn.disabled;
+  })()`);
+}
+
+async function setFirstDraftTextValue(cdp, value) {
+  const next = JSON.stringify(String(value));
+  return evaluate(cdp, `(() => {
+    const inputs = Array.from(document.querySelectorAll('.docws-draft-card .docws-draft-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .docws-draft-card .docws-draft-field textarea'));
+    const input = inputs[0];
+    if (!input) return { ok: false, reason: 'no draft text input' };
+    const proto = input.tagName === 'TEXTAREA' ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
+    const desc = Object.getOwnPropertyDescriptor(proto, 'value');
+    const next = ${next};
+    if (desc && desc.set) desc.set.call(input, next); else input.value = next;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    return { ok: true, value: input.value, tag: input.tagName.toLowerCase() };
+  })()`);
+}
+
+async function getFirstDraftTextValue(cdp) {
+  return evaluate(cdp, `(() => {
+    const inputs = Array.from(document.querySelectorAll('.docws-draft-card .docws-draft-field input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), .docws-draft-card .docws-draft-field textarea'));
+    const input = inputs[0];
+    return input ? input.value : null;
+  })()`);
+}
+
+async function resetDemoWorkspace(cdp, baseUrl) {
+  await reloadPage(cdp, baseUrl);
+  await evaluate(cdp, `(() => { try { localStorage.removeItem('praktikum.documentSets.v1'); } catch {} return true; })()`);
+  await reloadPage(cdp, baseUrl);
+  await waitForSelector(cdp, ".docws", 15000);
+  await sleep(400);
+}
+
+async function clickOpenOnSavedCardByTitle(cdp, titleFragment) {
+  const needle = JSON.stringify(String(titleFragment).toLowerCase());
+  return evaluate(cdp, `(() => {
+    const needle = ${needle};
+    const cards = Array.from(document.querySelectorAll('.docws-saved-card'));
+    const card = cards.find((c) => ((c.innerText || c.textContent || '').toLowerCase().includes(needle)));
+    if (!card) return { ok: false, reason: 'card not found', seen: cards.map((c) => (c.querySelector('.docws-saved-card__title')?.innerText || '').trim().slice(0, 80)) };
+    const btn = Array.from(card.querySelectorAll('button')).find((b) => ((b.innerText || b.textContent || '').trim()).includes('Открыть'));
+    if (!btn) return { ok: false, reason: 'open button not found' };
+    btn.scrollIntoView({ block: 'center', inline: 'center' });
+    btn.click();
+    return { ok: true, title: (card.querySelector('.docws-saved-card__title')?.innerText || '').trim().slice(0, 120) };
+  })()`);
+}
+
+async function openSavedCardByTitle(cdp, titleFragment, { timeoutMs = 10000 } = {}) {
+  const click = await clickOpenOnSavedCardByTitle(cdp, titleFragment);
+  if (!click?.ok) return click;
   await poll(async () => {
-    const ready = await evaluate(cdp, "document.readyState");
-    return ready === "interactive" || ready === "complete";
-  }, { timeoutMs: 20000, intervalMs: 200, label: "reload ready" });
-  await waitForSelector(cdp, ".docws", 20000);
-  await sleep(800);
+    const n = await countSelector(cdp, ".docws-draft-card");
+    return n === 5;
+  }, { timeoutMs, intervalMs: 250, label: `open saved card ${titleFragment}` }).catch(() => null);
+  await sleep(400);
+  return click;
+}
+
+async function getSavedCardsInfo(cdp) {
+  return evaluate(cdp, `(() => {
+    return Array.from(document.querySelectorAll('.docws-saved-card')).map((card) => {
+      const title = (card.querySelector('.docws-saved-card__title')?.innerText || card.querySelector('.docws-saved-card__title')?.textContent || '').trim();
+      const meta = (card.querySelector('.docws-saved-card__meta')?.innerText || card.querySelector('.docws-saved-card__meta')?.textContent || '').trim();
+      const badges = Array.from(card.querySelectorAll('.badge, [class*="badge"]')).map((el) => (el.innerText || el.textContent || '').trim()).filter(Boolean);
+      return { title, meta, badges };
+    });
+  })()`);
+}
+
+async function getDocSetCount(cdp) {
+  return evaluate(cdp, `(() => {
+    try {
+      const raw = localStorage.getItem('praktikum.documentSets.v1');
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr.length : 0;
+    } catch {
+      return -1;
+    }
+  })()`);
+}
+
+async function runScenarioD(cdp, baseUrl, outDir) {
+  console.log("\n## Scenario D — подтверждение потери несохранённых правок (dirty)");
+  await resetDemoWorkspace(cdp, baseUrl);
+
+  const formData = {
+    event_date: "2026-01-15",
+    patient_label: "Учебный пациент-71",
+    age: "7 лет",
+    sex: "женский",
+    event_type: "Профилактическая прививка",
+    vaccine_name: "Учебная вакцина A",
+    series: "ED-071",
+    dose: "Учебная доза",
+    specialist: "Специалист профилактики (учебно)",
+  };
+
+  // D1: generate drafts and make dirty
+  try {
+    const readBack = await fillRecordForm(cdp, formData);
+    record("scenario D :: form filled", readBack.patient_label === formData.patient_label && readBack.vaccine_name === formData.vaccine_name,
+      `patient=${JSON.stringify(readBack.patient_label)}`);
+  } catch (e) {
+    record("scenario D :: form filled", false, fmtErr(e));
+  }
+
+  try {
+    await clickGenerate(cdp);
+    await waitForDraftCards(cdp, 5, 15000);
+    record("scenario D :: generated 5 drafts", true);
+  } catch (e) {
+    record("scenario D :: generated 5 drafts", false, fmtErr(e));
+    return;
+  }
+
+  const dirtyEdit = await setFirstDraftTextValue(cdp, "Учебное значение (dirty D)");
+  record("scenario D :: draft field edited for dirty state", Boolean(dirtyEdit?.ok), JSON.stringify(dirtyEdit));
+  await sleep(300);
+
+  const saveEnabledAfterEdit = await isSaveEnabled(cdp);
+  record("scenario D :: save button enabled after edit (dirty)", saveEnabledAfterEdit === true, `enabled=${saveEnabledAfterEdit}`);
+
+  const cardsBefore = await countSelector(cdp, ".docws-draft-card");
+  const editedValueBefore = dirtyEdit?.value || "Учебное значение (dirty D)";
+
+  // D2: New set -> modal appears, cancel keeps data
+  const newSetClick1 = await clickButtonByText(cdp, "Новый комплект");
+  record("scenario D :: click 'Новый комплект' opened confirm flow", Boolean(newSetClick1?.ok), JSON.stringify(newSetClick1));
+  try {
+    const modal1 = await waitForModalOpen(cdp, 5000);
+    record("scenario D :: discard modal opened", Boolean(modal1?.open && modal1?.titleIncludes && modal1?.hasConfirm && modal1?.hasCancel && modal1?.hasDiscard),
+      `title=${JSON.stringify(modal1?.title || '')} confirm=${modal1?.hasConfirm} cancel=${modal1?.hasCancel} discard=${modal1?.hasDiscard}`);
+    record("scenario D :: modal title is 'Несохранённые изменения'", Boolean(modal1?.titleIncludes), `title=${JSON.stringify(modal1?.title || '')}`);
+    record("scenario D :: modal has cancel/discard buttons", Boolean(modal1?.cancelText?.includes('Вернуться к редактированию') && modal1?.discardText?.includes('Продолжить без сохранения')),
+      `cancel=${JSON.stringify(modal1?.cancelText || '')} discard=${JSON.stringify(modal1?.discardText || '')}`);
+  } catch (e) {
+    record("scenario D :: discard modal opened", false, fmtErr(e));
+    record("scenario D :: modal title is 'Несохранённые изменения'", false, fmtErr(e));
+    record("scenario D :: modal has cancel/discard buttons", false, fmtErr(e));
+  }
+
+  try {
+    const focusOk = await poll(async () => {
+      return await evaluate(cdp, `document.activeElement?.id === 'docws-confirm-cancel'`);
+    }, { timeoutMs: 2000, intervalMs: 100, label: "cancel focused" }).catch(() => false);
+    const activeId = await evaluate(cdp, `document.activeElement?.id || null`).catch(() => null);
+    record("scenario D :: initial focus on safe cancel button", focusOk === true, `activeId=${JSON.stringify(activeId)}`);
+  } catch (e) {
+    record("scenario D :: initial focus on safe cancel button", false, fmtErr(e));
+  }
+
+  const cancelClick = await clickSelector(cdp, "#docws-confirm-cancel");
+  record("scenario D :: cancel button clicked", Boolean(cancelClick?.ok), JSON.stringify(cancelClick));
+  try {
+    await waitForModalClosed(cdp, 5000);
+    record("scenario D :: modal closed after cancel", true);
+  } catch (e) {
+    record("scenario D :: modal closed after cancel", false, fmtErr(e));
+  }
+  await sleep(300);
+  const cardsAfterCancel = await countSelector(cdp, ".docws-draft-card");
+  const valueAfterCancel = await getFirstDraftTextValue(cdp);
+  const saveEnabledAfterCancel = await isSaveEnabled(cdp);
+  record("scenario D :: drafts preserved after cancel", cardsAfterCancel === cardsBefore && cardsBefore === 5, `before=${cardsBefore} after=${cardsAfterCancel}`);
+  record("scenario D :: edited value preserved after cancel", valueAfterCancel === editedValueBefore, `expected=${JSON.stringify(editedValueBefore)} actual=${JSON.stringify(valueAfterCancel)}`);
+  record("scenario D :: still dirty after cancel", saveEnabledAfterCancel === true, `enabled=${saveEnabledAfterCancel}`);
+
+  // D3: Escape closes modal without data loss
+  const newSetClick2 = await clickButtonByText(cdp, "Новый комплект");
+  record("scenario D :: second 'Новый комплект' opens modal", Boolean(newSetClick2?.ok), JSON.stringify(newSetClick2));
+  try {
+    await waitForModalOpen(cdp, 5000);
+    await pressEscape(cdp);
+    await waitForModalClosed(cdp, 5000);
+    record("scenario D :: Escape closes modal without losing data", true);
+  } catch (e) {
+    record("scenario D :: Escape closes modal without losing data", false, fmtErr(e));
+  }
+  await sleep(300);
+  const cardsAfterEsc = await countSelector(cdp, ".docws-draft-card");
+  const valueAfterEsc = await getFirstDraftTextValue(cdp);
+  record("scenario D :: data intact after Escape", cardsAfterEsc === 5 && valueAfterEsc === editedValueBefore,
+    `cards=${cardsAfterEsc} value=${JSON.stringify(valueAfterEsc)}`);
+
+  // D4: Discard confirms reset
+  const newSetClick3 = await clickButtonByText(cdp, "Новый комплект");
+  record("scenario D :: third 'Новый комплект' opens modal for discard", Boolean(newSetClick3?.ok), JSON.stringify(newSetClick3));
+  try {
+    await waitForModalOpen(cdp, 5000);
+    const discardClick = await clickSelector(cdp, "#docws-confirm-discard");
+    record("scenario D :: discard button clicked", Boolean(discardClick?.ok), JSON.stringify(discardClick));
+    await waitForModalClosed(cdp, 5000);
+  } catch (e) {
+    record("scenario D :: discard click/modal close failed", false, fmtErr(e));
+  }
+  await sleep(500);
+  const cardsAfterDiscard = await countSelector(cdp, ".docws-draft-card");
+  const patientAfterDiscard = await getValue(cdp, "#docws-patient_label");
+  record("scenario D :: drafts cleared after discard", cardsAfterDiscard === 0, `cards=${cardsAfterDiscard}`);
+  record("scenario D :: record reset after discard", patientAfterDiscard === "" || patientAfterDiscard === null, `patient=${JSON.stringify(patientAfterDiscard)}`);
+
+  // D5: Open while dirty
+  const formA = { ...formData, patient_label: "Учебный пациент-71A", series: "ED-71A" };
+  await fillRecordForm(cdp, formA);
+  await clickGenerate(cdp);
+  try {
+    await waitForDraftCards(cdp, 5, 15000);
+    record("scenario D :: setup set A generated", true);
+  } catch (e) {
+    record("scenario D :: setup set A generated", false, fmtErr(e));
+    return;
+  }
+  const saveA = await doSave(cdp);
+  record("scenario D :: saved set A for open-dirty test", Boolean(saveA?.status?.msg && String(saveA.status.msg).includes("Сохранено")), `msg=${JSON.stringify(saveA?.status?.msg || '')}`);
+
+  await fillRecordForm(cdp, { ...formData, patient_label: "Учебный пациент-71B", series: "ED-71B" });
+  await clickGenerate(cdp);
+  try {
+    await waitForDraftCards(cdp, 5, 15000);
+    record("scenario D :: setup set B generated", true);
+  } catch (e) {
+    record("scenario D :: setup set B generated", false, fmtErr(e));
+    return;
+  }
+  const saveB = await doSave(cdp);
+  record("scenario D :: saved set B for open-dirty test", Boolean(saveB?.status?.msg && String(saveB.status.msg).includes("Сохранено")), `msg=${JSON.stringify(saveB?.status?.msg || '')}`);
+
+  const openedA = await openSavedCardByTitle(cdp, "Учебный пациент-71A");
+  record("scenario D :: opened set A", Boolean(openedA?.ok), JSON.stringify(openedA));
+  await sleep(400);
+
+  const dirtyEdit2 = await setFirstDraftTextValue(cdp, "Учебное значение (dirty open)");
+  record("scenario D :: set A edited to dirty", Boolean(dirtyEdit2?.ok), JSON.stringify(dirtyEdit2));
+  await sleep(300);
+  const dirtyBeforeOpen = await isSaveEnabled(cdp);
+  record("scenario D :: dirty before clicking Open on another set", dirtyBeforeOpen === true, `enabled=${dirtyBeforeOpen}`);
+
+  const clickOpenB = await clickOpenOnSavedCardByTitle(cdp, "Учебный пациент-71B");
+  record("scenario D :: clicked Open on set B while dirty", Boolean(clickOpenB?.ok), JSON.stringify(clickOpenB));
+  try {
+    await waitForModalOpen(cdp, 5000);
+    record("scenario D :: open-while-dirty shows modal", true);
+  } catch (e) {
+    record("scenario D :: open-while-dirty shows modal", false, fmtErr(e));
+  }
+
+  await clickSelector(cdp, "#docws-confirm-cancel");
+  try { await waitForModalClosed(cdp, 5000); } catch {}
+  await sleep(300);
+  const valueAfterOpenCancel = await getFirstDraftTextValue(cdp);
+  const patientStillA = await getValue(cdp, "#docws-patient_label");
+  record("scenario D :: cancel open keeps current dirty edits", valueAfterOpenCancel === "Учебное значение (dirty open)" && patientStillA === "Учебный пациент-71A",
+    `value=${JSON.stringify(valueAfterOpenCancel)} patient=${JSON.stringify(patientStillA)}`);
+
+  const clickOpenB2 = await clickOpenOnSavedCardByTitle(cdp, "Учебный пациент-71B");
+  record("scenario D :: clicked Open on set B again", Boolean(clickOpenB2?.ok), JSON.stringify(clickOpenB2));
+  let modalOpenedForOpenConfirm = false;
+  try { await waitForModalOpen(cdp, 5000); modalOpenedForOpenConfirm = true; } catch (e) { record("scenario D :: modal opened for open-confirm", false, fmtErr(e)); }
+  if (modalOpenedForOpenConfirm) {
+    await clickSelector(cdp, "#docws-confirm-discard");
+    try { await waitForModalClosed(cdp, 5000); } catch {}
+  }
+  await sleep(500);
+  const patientAfterOpenConfirm = await getValue(cdp, "#docws-patient_label");
+  record("scenario D :: confirm open loads selected set", patientAfterOpenConfirm === "Учебный пациент-71B",
+    `patient=${JSON.stringify(patientAfterOpenConfirm)}`);
+
+  // D6: generate over dirty shows modal
+  const dirtyEdit3 = await setFirstDraftTextValue(cdp, "Учебное значение (dirty generate)");
+  record("scenario D :: set B edited to dirty for generate test", Boolean(dirtyEdit3?.ok), JSON.stringify(dirtyEdit3));
+  await sleep(300);
+  const dirtyBeforeGen = await isSaveEnabled(cdp);
+  record("scenario D :: dirty before generate-over-dirty", dirtyBeforeGen === true, `enabled=${dirtyBeforeGen}`);
+
+  const genClick = await clickGenerate(cdp);
+  record("scenario D :: clicked generate while dirty", Boolean(genClick?.ok), JSON.stringify(genClick));
+  try {
+    await waitForModalOpen(cdp, 5000);
+    record("scenario D :: generate-while-dirty shows modal", true);
+  } catch (e) {
+    record("scenario D :: generate-while-dirty shows modal", false, fmtErr(e));
+  }
+
+  await clickSelector(cdp, "#docws-confirm-cancel");
+  try { await waitForModalClosed(cdp, 5000); } catch {}
+  await sleep(400);
+  const valueAfterGenCancel = await getFirstDraftTextValue(cdp);
+  const patientAfterGenCancel = await getValue(cdp, "#docws-patient_label");
+  record("scenario D :: cancel generate preserves dirty value", valueAfterGenCancel === "Учебное значение (dirty generate)" && patientAfterGenCancel === "Учебный пациент-71B",
+    `value=${JSON.stringify(valueAfterGenCancel)} patient=${JSON.stringify(patientAfterGenCancel)}`);
+
+  const genClick2 = await clickGenerate(cdp);
+  record("scenario D :: clicked generate again for confirm", Boolean(genClick2?.ok), JSON.stringify(genClick2));
+  let modalOpenedForGenerateConfirm = false;
+  try { await waitForModalOpen(cdp, 5000); modalOpenedForGenerateConfirm = true; } catch (e) { record("scenario D :: modal opened for generate-confirm", false, fmtErr(e)); }
+  if (modalOpenedForGenerateConfirm) {
+    await clickSelector(cdp, "#docws-confirm-discard");
+    try { await waitForModalClosed(cdp, 5000); } catch {}
+  }
+  try {
+    await waitForDraftCards(cdp, 5, 15000);
+    record("scenario D :: confirm generate creates new draft set (5 cards)", true);
+  } catch (e) {
+    record("scenario D :: confirm generate creates new draft set (5 cards)", false, fmtErr(e));
+  }
+  await sleep(300);
+  const patientAfterGenConfirm = await getValue(cdp, "#docws-patient_label");
+  record("scenario D :: record intact after confirmed generate", patientAfterGenConfirm === "Учебный пациент-71B", `patient=${JSON.stringify(patientAfterGenConfirm)}`);
+
+  // D7 (optional): chat reset while dirty
+  const dirtyEdit4 = await setFirstDraftTextValue(cdp, "Учебное значение (dirty chat reset)");
+  record("scenario D :: edited for chat-reset dirty case", Boolean(dirtyEdit4?.ok), JSON.stringify(dirtyEdit4));
+  await sleep(300);
+  const dirtyBeforeChatReset = await isSaveEnabled(cdp);
+  record("scenario D :: dirty before chat reset", dirtyBeforeChatReset === true, `enabled=${dirtyBeforeChatReset}`);
+
+  // Manual chat send (do not use sendChatMessage because modal may pause the flow)
+  const chatBefore = await chatState(cdp);
+  await setInputValue(cdp, "#docws-chat-input", "сбрось всё");
+  await sleep(150);
+  const chatSend = await clickSelector(cdp, "#docws-chat-send");
+  record("scenario D :: chat reset message sent", Boolean(chatSend?.ok), JSON.stringify(chatSend));
+  let chatResetModalOpened = false;
+  try {
+    await waitForModalOpen(cdp, 5000);
+    chatResetModalOpened = true;
+    record("scenario D :: chat reset while dirty shows modal", true);
+  } catch (e) {
+    record("scenario D :: chat reset while dirty shows modal", false, fmtErr(e));
+  }
+
+  if (chatResetModalOpened) {
+    await clickSelector(cdp, "#docws-confirm-cancel");
+    try { await waitForModalClosed(cdp, 5000); } catch {}
+  }
+  // After cancel, assistant should reply with cancellation follow-up; wait for assistant count to increase.
+  try {
+    await poll(async () => {
+      const st = await chatState(cdp);
+      return st.exists && st.assistantCount > (chatBefore?.assistantCount || 0);
+    }, { timeoutMs: 10000, intervalMs: 200, label: "chat cancel follow-up" });
+    const afterCancelChat = await chatState(cdp);
+    const last = afterCancelChat?.lastAssistant?.text || "";
+    record("scenario D :: chat cancel keeps data and gives follow-up", /отмен/i.test(last) && (await countSelector(cdp, ".docws-draft-card")) === 5,
+      `reply=${JSON.stringify(last.slice(0, 180))} drafts=${await countSelector(cdp, ".docws-draft-card")}`);
+  } catch (e) {
+    record("scenario D :: chat cancel keeps data and gives follow-up", false, fmtErr(e));
+  }
+
+  const valueAfterChatCancel = await getFirstDraftTextValue(cdp);
+  record("scenario D :: dirty value preserved after chat-reset cancel", valueAfterChatCancel === "Учебное значение (dirty chat reset)",
+    `value=${JSON.stringify(valueAfterChatCancel)}`);
+}
+
+async function runScenarioE(cdp, baseUrl, outDir) {
+  console.log("\n## Scenario E — provenance после открытия старого комплекта");
+  await resetDemoWorkspace(cdp, baseUrl);
+
+  const txtName = "sample-record-e2.txt";
+  const txtPath = path.join(outDir, txtName);
+  const txtContent = [
+    "Дата события: 15.01.2026",
+    "Пациент: Учебный пациент-02",
+    "Возраст: 7 лет",
+    "Пол: женский",
+    "Событие: Профилактическая прививка",
+    "Вакцина: Учебная вакцина B",
+    "Серия: ED-002",
+    "Доза: Учебная доза",
+    "Специалист: Специалист профилактики (учебно)",
+    "",
+  ].join("\n");
+  await fsp.mkdir(outDir, { recursive: true });
+  await fsp.writeFile(txtPath, txtContent, "utf8");
+
+  // E1: upload file and generate
+  let uploadOk = false;
+  try {
+    await cdp.send("DOM.enable", {}, 5000);
+    const doc = await cdp.send("DOM.getDocument", { depth: 1 }, 5000);
+    const q = await cdp.send("DOM.querySelector", { nodeId: doc.root.nodeId, selector: "#docws-file" }, 5000);
+    if (!q || !q.nodeId) throw new Error("DOM.querySelector did not return nodeId for #docws-file");
+    await cdp.send("DOM.setFileInputFiles", { files: [txtPath], nodeId: q.nodeId }, 10000);
+    uploadOk = true;
+  } catch (e) {
+    record("scenario E :: upload TXT set input", false, fmtErr(e));
+    safeUnlink(txtPath);
+    return;
+  }
+  record("scenario E :: upload TXT set input", uploadOk, txtPath);
+
+  try {
+    await poll(async () => {
+      return await evaluate(cdp, `Boolean(document.querySelector('.docws-parse-result')) || (document.body.innerText||'').includes('Распознано') || (document.body.innerText||'').includes('Предупреждения')`);
+    }, { timeoutMs: 12000, intervalMs: 250, label: "E parse result" });
+    record("scenario E :: parse result appeared", true);
+  } catch (e) {
+    record("scenario E :: parse result appeared", false, fmtErr(e));
+  }
+
+  try {
+    await clickGenerate(cdp);
+    await waitForDraftCards(cdp, 5, 15000);
+    record("scenario E :: generated 5 drafts from uploaded file", true);
+  } catch (e) {
+    record("scenario E :: generated 5 drafts from uploaded file", false, fmtErr(e));
+    safeUnlink(txtPath);
+    return;
+  }
+  await sleep(400);
+
+  const setbarAfterUpload = await evaluate(cdp, `(() => {
+    const meta = Array.from(document.querySelectorAll('.docws-setbar__meta')).map((el) => (el.innerText || el.textContent || '').trim());
+    return { meta, joined: meta.join(' | ') };
+  })()`);
+  record("scenario E :: setbar shows uploaded file source", Boolean(setbarAfterUpload?.joined?.includes(`Файл: ${txtName}`)),
+    `meta=${JSON.stringify(setbarAfterUpload?.joined || '')}`);
+
+  // Save the upload-based set
+  const saveUpload = await doSave(cdp);
+  record("scenario E :: saved upload-based set", Boolean(saveUpload?.status?.msg && String(saveUpload.status.msg).includes("Сохранено")),
+    `msg=${JSON.stringify(saveUpload?.status?.msg || '')}`);
+  await sleep(300);
+
+  const cardsAfterSave = await getSavedCardsInfo(cdp);
+  const uploadCard = (cardsAfterSave || []).find((c) => (c.meta || '').includes(`Файл: ${txtName}`));
+  record("scenario E :: saved list contains upload-source card", Boolean(uploadCard), `cards=${JSON.stringify((cardsAfterSave||[]).map(c=>c.meta).slice(0,5))}`);
+
+  // E2: open the old upload set
+  const opened = await openSavedCardByTitle(cdp, "Учебный пациент-02");
+  record("scenario E :: opened old upload set", Boolean(opened?.ok), JSON.stringify(opened));
+  await sleep(400);
+
+  // E3: change record manually without uploading new file, generate
+  const changedPatient = "Учебный пациент-77";
+  const setPatient = await setInputValue(cdp, "#docws-patient_label", changedPatient);
+  record("scenario E :: changed patient_label manually without new upload", Boolean(setPatient?.ok), JSON.stringify(setPatient));
+  await sleep(200);
+
+  await clickGenerate(cdp);
+  try {
+    await waitForDraftCards(cdp, 5, 15000);
+    record("scenario E :: generated 5 drafts after manual edit of opened upload set", true);
+  } catch (e) {
+    record("scenario E :: generated 5 drafts after manual edit of opened upload set", false, fmtErr(e));
+  }
+  await sleep(400);
+
+  const setbarAfterManual = await evaluate(cdp, `(() => {
+    const meta = Array.from(document.querySelectorAll('.docws-setbar__meta')).map((el) => (el.innerText || el.textContent || '').trim());
+    const body = document.body.innerText || '';
+    return { meta, joined: meta.join(' | '), bodyHasFile: body.includes('Файл: ${txtName}') && meta.join(' | ').includes('Файл: ${txtName}') };
+  })()`);
+  record("scenario E :: setbar source is manual after regeneration without new file", Boolean(setbarAfterManual?.joined?.includes('Источник: Запись вручную')) && !setbarAfterManual?.joined?.includes(`Файл: ${txtName}`),
+    `meta=${JSON.stringify(setbarAfterManual?.joined || '')}`);
+  record("scenario E :: setbar does not inherit old file source", !Boolean(setbarAfterManual?.joined?.includes(`Файл: ${txtName}`)),
+    `meta=${JSON.stringify(setbarAfterManual?.joined || '')}`);
+
+  // Save new manual set
+  const saveManual = await doSave(cdp);
+  record("scenario E :: saved regenerated manual set", Boolean(saveManual?.status?.msg && String(saveManual.status.msg).includes("Сохранено")),
+    `msg=${JSON.stringify(saveManual?.status?.msg || '')}`);
+  await sleep(300);
+
+  const cardsAfterManualSave = await getSavedCardsInfo(cdp);
+  const manualCard = (cardsAfterManualSave || []).find((c) => (c.title || '').includes(changedPatient) || (c.meta || '').includes('Запись вручную'));
+  const oldUploadCardStillThere = (cardsAfterManualSave || []).find((c) => (c.meta || '').includes(`Файл: ${txtName}`));
+  record("scenario E :: new saved card shows manual source", Boolean(manualCard && (manualCard.meta || '').includes('Запись вручную') && !(manualCard.meta || '').includes(`Файл: ${txtName}`)),
+    `manual=${JSON.stringify(manualCard || null)}`);
+  record("scenario E :: old upload card metadata preserved", Boolean(oldUploadCardStillThere && (oldUploadCardStillThere.meta || '').includes(`Файл: ${txtName}`)),
+    `old=${JSON.stringify(oldUploadCardStillThere || null)}`);
+
+  // E4: control - new upload in current session gives file provenance again
+  // Click New set (should not be dirty after save; if dirty, confirm)
+  const newSetClick = await clickButtonByText(cdp, "Новый комплект");
+  record("scenario E :: clicked 'Новый комплект' for control", Boolean(newSetClick?.ok), JSON.stringify(newSetClick));
+  await sleep(300);
+  const maybeModal = await modalState(cdp);
+  if (maybeModal.open) {
+    const discard = await clickSelector(cdp, "#docws-confirm-discard");
+    record("scenario E :: discarded dirty state before control upload (unexpected but handled)", Boolean(discard?.ok), JSON.stringify(discard));
+    try { await waitForModalClosed(cdp, 5000); } catch {}
+  } else {
+    record("scenario E :: no dirty modal before control upload (expected after save)", true);
+  }
+  await sleep(300);
+
+  // Upload again
+  let uploadOk2 = false;
+  try {
+    await cdp.send("DOM.enable", {}, 5000);
+    const doc2 = await cdp.send("DOM.getDocument", { depth: 1 }, 5000);
+    const q2 = await cdp.send("DOM.querySelector", { nodeId: doc2.root.nodeId, selector: "#docws-file" }, 5000);
+    if (!q2 || !q2.nodeId) throw new Error("DOM.querySelector did not return nodeId for #docws-file (control)");
+    await cdp.send("DOM.setFileInputFiles", { files: [txtPath], nodeId: q2.nodeId }, 10000);
+    uploadOk2 = true;
+  } catch (e) {
+    record("scenario E :: control upload set input", false, fmtErr(e));
+    safeUnlink(txtPath);
+    return;
+  }
+  record("scenario E :: control upload set input", uploadOk2, txtPath);
+
+  try {
+    await poll(async () => {
+      return await evaluate(cdp, `Boolean(document.querySelector('.docws-parse-result')) || (document.body.innerText||'').includes('Распознано')`);
+    }, { timeoutMs: 12000, intervalMs: 250, label: "E control parse result" });
+    record("scenario E :: control parse result appeared", true);
+  } catch (e) {
+    record("scenario E :: control parse result appeared", false, fmtErr(e));
+  }
+
+  try {
+    await clickGenerate(cdp);
+    await waitForDraftCards(cdp, 5, 15000);
+    record("scenario E :: control generate after re-upload produced 5 drafts", true);
+  } catch (e) {
+    record("scenario E :: control generate after re-upload produced 5 drafts", false, fmtErr(e));
+  }
+  await sleep(400);
+
+  const setbarControl = await evaluate(cdp, `(() => {
+    const meta = Array.from(document.querySelectorAll('.docws-setbar__meta')).map((el) => (el.innerText || el.textContent || '').trim());
+    return { meta, joined: meta.join(' | ') };
+  })()`);
+  record("scenario E :: control setbar shows file source after new upload in session", Boolean(setbarControl?.joined?.includes(`Файл: ${txtName}`)),
+    `meta=${JSON.stringify(setbarControl?.joined || '')}`);
+
+  safeUnlink(txtPath);
+}
+
+async function runScenarioF(cdp, baseUrl, outDir) {
+  console.log("\n## Scenario F — наблюдаемая защита от гонок/дублей");
+  await resetDemoWorkspace(cdp, baseUrl);
+
+  // F1: double submit generation creates only 1 set
+  const formData = {
+    event_date: "2026-02-10",
+    patient_label: "Учебный пациент-81",
+    age: "8 лет",
+    sex: "женский",
+    event_type: "Профилактическая прививка",
+    vaccine_name: "Учебная вакцина F1",
+    series: "ED-081",
+    dose: "Учебная доза",
+    specialist: "Специалист профилактики (учебно)",
+  };
+  try {
+    const readBack = await fillRecordForm(cdp, formData);
+    record("scenario F :: form filled for double-submit test", readBack.patient_label === formData.patient_label,
+      `patient=${JSON.stringify(readBack.patient_label)}`);
+  } catch (e) {
+    record("scenario F :: form filled for double-submit test", false, fmtErr(e));
+  }
+
+  const beforeSets = await getDocSetCount(cdp);
+  record("scenario F :: baseline set count captured", typeof beforeSets === "number" && beforeSets >= 0, `count=${beforeSets}`);
+
+  const doubleSubmit = await evaluate(cdp, `(() => {
+    const f = document.querySelector('#docws-record-form');
+    if (!f) return { ok: false, reason: 'form not found' };
+    f.requestSubmit();
+    f.requestSubmit();
+    return { ok: true };
+  })()`);
+  record("scenario F :: double requestSubmit dispatched", Boolean(doubleSubmit?.ok), JSON.stringify(doubleSubmit));
+
+  try {
+    await waitForDraftCards(cdp, 5, 15000);
+    record("scenario F :: drafts rendered after double submit", true);
+  } catch (e) {
+    record("scenario F :: drafts rendered after double submit", false, fmtErr(e));
+  }
+  await sleep(500);
+
+  const afterSets = await getDocSetCount(cdp);
+  const delta = (typeof afterSets === "number" && typeof beforeSets === "number") ? (afterSets - beforeSets) : null;
+  record("scenario F :: double submit created exactly 1 set", delta === 1, `before=${beforeSets} after=${afterSets} delta=${delta}`);
+
+  // F2: stale/fast open -> last selected wins
+  // Save current set (F1)
+  const saveF1 = await doSave(cdp);
+  record("scenario F :: saved F1 set", Boolean(saveF1?.status?.msg && String(saveF1.status.msg).includes("Сохранено")),
+    `msg=${JSON.stringify(saveF1?.status?.msg || '')}`);
+
+  // Create second set
+  await fillRecordForm(cdp, { ...formData, patient_label: "Учебный пациент-72", vaccine_name: "Учебная вакцина F2", series: "ED-072" });
+  await clickGenerate(cdp);
+  try { await waitForDraftCards(cdp, 5, 15000); } catch (e) { record("scenario F :: generated second set for open race", false, fmtErr(e)); }
+  const saveF2 = await doSave(cdp);
+  record("scenario F :: saved F2 set", Boolean(saveF2?.status?.msg && String(saveF2.status.msg).includes("Сохранено")),
+    `msg=${JSON.stringify(saveF2?.status?.msg || '')}`);
+  await sleep(300);
+
+  // Ensure we have at least two cards and know titles
+  const cardsBeforeOpen = await getSavedCardsInfo(cdp);
+  const has71 = (cardsBeforeOpen || []).some((c) => (c.title || '').includes('Учебный пациент-81') || (c.meta || '').includes('Учебный пациент-81') || JSON.stringify(c).includes('81'));
+  const has72 = (cardsBeforeOpen || []).some((c) => (c.title || '').includes('Учебный пациент-72') || (c.meta || '').includes('Учебный пациент-72') || JSON.stringify(c).includes('72'));
+  record("scenario F :: two saved sets available for open race", Boolean((cardsBeforeOpen || []).length >= 2), `count=${(cardsBeforeOpen||[]).length} has71=${has71} has72=${has72}`);
+
+  // Synchronously click first then second open buttons (second should win - latest-wins)
+  const doubleOpen = await evaluate(cdp, `(() => {
+    const cards = Array.from(document.querySelectorAll('.docws-saved-card'));
+    const findCard = (needle) => cards.find((c) => ((c.innerText || c.textContent || '').toLowerCase().includes(String(needle).toLowerCase())));
+    const c81 = findCard('учебный пациент-81');
+    const c72 = findCard('учебный пациент-72');
+    const btn81 = c81 ? Array.from(c81.querySelectorAll('button')).find((b) => (b.innerText||'').includes('Открыть')) : null;
+    const btn72 = c72 ? Array.from(c72.querySelectorAll('button')).find((b) => (b.innerText||'').includes('Открыть')) : null;
+    if (!btn81 || !btn72) return { ok: false, reason: 'open buttons not found', has81: Boolean(btn81), has72: Boolean(btn72), titles: cards.map(c => (c.querySelector('.docws-saved-card__title')?.innerText||'').trim().slice(0,60)) };
+    btn81.click();
+    btn72.click();
+    return { ok: true, order: ['81','72'] };
+  })()`);
+  record("scenario F :: double open click dispatched (81 then 72)", Boolean(doubleOpen?.ok), JSON.stringify(doubleOpen));
+
+  // Wait for drafts and for the last-selected set (72) to be active
+  try {
+    await poll(async () => {
+      const patient = await getValue(cdp, "#docws-patient_label");
+      const n = await countSelector(cdp, ".docws-draft-card");
+      return n === 5 && String(patient || '').includes('Учебный пациент-72');
+    }, { timeoutMs: 12000, intervalMs: 250, label: "last open wins (72)" });
+    record("scenario F :: last open wins (patient-72 active)", true);
+  } catch (e) {
+    const patient = await getValue(cdp, "#docws-patient_label").catch(() => null);
+    record("scenario F :: last open wins (patient-72 active)", false, `patient=${JSON.stringify(patient)} err=${fmtErr(e)}`);
+  }
+
+  const finalPatientAfterOpenRace = await getValue(cdp, "#docws-patient_label");
+  record("scenario F :: opened set corresponds to last click", String(finalPatientAfterOpenRace || '').includes('Учебный пациент-72'),
+    `patient=${JSON.stringify(finalPatientAfterOpenRace)}`);
+
+  // F3: Refresh list while dirty does not overwrite edits
+  // Make dirty on current set (72)
+  const dirtyEdit = await setFirstDraftTextValue(cdp, "Учебное значение (dirty refresh)");
+  record("scenario F :: edited draft field before refresh", Boolean(dirtyEdit?.ok), JSON.stringify(dirtyEdit));
+  await sleep(300);
+  const dirtyBeforeRefresh = await isSaveEnabled(cdp);
+  record("scenario F :: dirty before refresh", dirtyBeforeRefresh === true, `enabled=${dirtyBeforeRefresh}`);
+  const cardsBeforeRefresh = await countSelector(cdp, ".docws-draft-card");
+
+  // Click Refresh button ("Обновить")
+  const refreshClick = await clickButtonByText(cdp, "Обновить");
+  record("scenario F :: clicked 'Обновить'", Boolean(refreshClick?.ok), JSON.stringify(refreshClick));
+
+  // Wait for refresh completion (button text becomes 'Обновить' again / not loading)
+  try {
+    await poll(async () => {
+      return await evaluate(cdp, `(() => {
+        const buttons = Array.from(document.querySelectorAll('button'));
+        const btn = buttons.find((b) => ((b.innerText||b.textContent||'').replace(/\\s+/g,' ').trim()) === 'Обновить');
+        // If button exists with exact label 'Обновить', it's not in loading state
+        return Boolean(btn);
+      })()`);
+    }, { timeoutMs: 10000, intervalMs: 200, label: "refresh completed" });
+    record("scenario F :: refresh completed", true);
+  } catch (e) {
+    record("scenario F :: refresh completed", false, fmtErr(e));
+  }
+  await sleep(300);
+
+  const valueAfterRefresh = await getFirstDraftTextValue(cdp);
+  const cardsAfterRefresh = await countSelector(cdp, ".docws-draft-card");
+  const dirtyAfterRefresh = await isSaveEnabled(cdp);
+  record("scenario F :: dirty edits preserved after refresh", valueAfterRefresh === "Учебное значение (dirty refresh)",
+    `expected=${JSON.stringify("Учебное значение (dirty refresh)")} actual=${JSON.stringify(valueAfterRefresh)}`);
+  record("scenario F :: draft cards preserved after refresh", cardsAfterRefresh === cardsBeforeRefresh && cardsAfterRefresh === 5,
+    `before=${cardsBeforeRefresh} after=${cardsAfterRefresh}`);
+  record("scenario F :: save still enabled after refresh (dirty preserved)", dirtyAfterRefresh === true, `enabled=${dirtyAfterRefresh}`);
 }
 
 async function runScenarioB(cdp, baseUrl, outDir) {
@@ -1726,6 +2482,15 @@ async function main() {
 
     // ---- Scenario C ----
     await runScenarioC(cdp, args.base, outDir);
+
+    // ---- Scenario D ----
+    await runScenarioD(cdp, args.base, outDir);
+
+    // ---- Scenario E ----
+    await runScenarioE(cdp, args.base, outDir);
+
+    // ---- Scenario F ----
+    await runScenarioF(cdp, args.base, outDir);
 
     // ---- Mobile ----
     console.log("\n## Mobile viewport (390x844)");
