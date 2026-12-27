@@ -1008,6 +1008,8 @@
   font-family: "Times New Roman", Georgia, serif;
   font-size: 12pt;
   line-height: 1.4;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .docws-print__brand {
@@ -1046,6 +1048,7 @@
 .docws-print__section {
   margin: 0 0 16px;
   page-break-inside: avoid;
+  break-inside: avoid;
 }
 
 .docws-print__h2 {
@@ -1058,12 +1061,14 @@
   margin: 0 0 6px;
   font-size: 10pt;
   color: #333;
+  overflow-wrap: anywhere;
 }
 
 .docws-print__table {
   width: 100%;
   border-collapse: collapse;
   font-size: 10pt;
+  table-layout: fixed;
 }
 
 .docws-print__table th,
@@ -1072,6 +1077,9 @@
   padding: 4px 6px;
   vertical-align: top;
   text-align: left;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  white-space: normal;
 }
 
 .docws-print__table th {
@@ -1393,10 +1401,27 @@
 
   .docws-print__section {
     break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .docws-print__table {
     width: 100%;
+    table-layout: fixed;
+  }
+
+  .docws-print__table th,
+  .docws-print__table td {
+    overflow-wrap: anywhere;
+    word-break: break-word;
+  }
+
+  .docws-print__table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .docws-print__table thead {
+    display: table-header-group;
   }
 }
 

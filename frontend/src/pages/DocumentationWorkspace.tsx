@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ApiError,
   approveDocumentSet,
@@ -21,7 +21,7 @@ import {
 } from "../api/documentEngine";
 import type { ChatReply } from "../api/chatIntake";
 import { DEMO_MODE, fetchMe, type AuthUser } from "../auth/session";
-import { Badge, Callout, Card, EmptyState, Skeleton } from "../components/ui";
+import { Badge, Callout, Card, EmptyState, Modal, Skeleton } from "../components/ui";
 import DocumentationChat from "./DocumentationChat";
 import type {
   DocumentDraftForm,
@@ -32,6 +32,14 @@ import type {
   DocumentSetSummary,
   DocumentSourceKind,
 } from "../types";
+import {
+  createRequestGuard,
+  MANUAL_GENERATION_SOURCE,
+  normaliseGenerationSource,
+  sourceAfterFileUpload,
+  sourceAfterOpenSet,
+  type GenerationSource,
+} from "./documentWorkspaceGuards";
 import "./DocumentationWorkspace.css";
 
 const ROLE_LABELS: Record<string, string> = {
@@ -117,6 +125,7 @@ function formatIsoNow(): string {
 }
 
 export default function DocumentationWorkspace() {
+  const navigate = useNavigate();
   const [authStatus, setAuthStatus] = useState<"loading" | "ready" | "anonymous">(
     DEMO_MODE ? "ready" : "loading",
   );
@@ -157,17 +166,45 @@ export default function DocumentationWorkspace() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const draftsRef = useRef<HTMLDivElement | null>(null);
   const recordFormRef = useRef<HTMLFormElement | null>(null);
+  const scrollRafRef = useRef<number | null>(null);
+  const scrollTimerRef = useRef<number | null>(null);
+
+  // Синхронные guard'ы защищают от двойных кликов и устаревших async-ответов:
+  // React state обновляется асинхронно, поэтому ref проверяется до await и после него.
+  const mountedRef = useRef(true);
+  const listGuardRef = useRef(createRequestGuard());
+  const openGuardRef = useRef(createRequestGuard());
+  const parseGuardRef = useRef(createRequestGuard());
+  const generateInFlightRef = useRef(false);
+  const saveInFlightRef = useRef(false);
+  const approveInFlightRef = useRef(false);
+  const parseInFlightRef = useRef(false);
+  const exportInFlightRef = useRef(false);
+  // activeSetIdRef фиксирует «текущий» комплект для применения ответов save/approve.
+  const activeSetIdRef = useRef<string | null>(null);
+
+  // Подтверждение потери несохранённых правок: Promise резолвится кнопкой/закрытием модалки.
+  const confirmCancelRef = useRef<HTMLButtonElement | null>(null);
+  const discardResolverRef = useRef<((ok: boolean) => void) | null>(null);
+  const [discardOpen, setDiscardOpen] = useState(false);
 
   const canUseWorkspace = DEMO_MODE || authStatus === "ready";
+  // Общий busy-флаг блокирует конкурирующие действия (UI + ранние return в обработчиках).
+  const operationBusy =
+    parseBusy || generateBusy || saveBusy || approveBusy || openBusyId !== null || exportBusyId !== null;
 
   const refreshList = useCallback(async () => {
     if (!DEMO_MODE && authStatus !== "ready") return;
+    const token = listGuardRef.current.begin();
     setSetsLoading(true);
     setSetsError(null);
     try {
       const items = await listDocumentSets();
+      // Применяем только последний ответ списка, чтобы старый запрос не перетёр новый.
+      if (!mountedRef.current || !listGuardRef.current.isLatest(token)) return;
       setSets(items);
     } catch (error) {
+      if (!mountedRef.current || !listGuardRef.current.isLatest(token)) return;
       if (isAuthError(error)) {
         setAuthStatus("anonymous");
         setSetsError("Сессия истекла или нет доступа. Войдите снова, чтобы работать с комплектами.");
@@ -175,7 +212,9 @@ export default function DocumentationWorkspace() {
         setSetsError(errorMessage(error, "Не удалось загрузить сохранённые комплекты."));
       }
     } finally {
-      setSetsLoading(false);
+      if (mountedRef.current && listGuardRef.current.isLatest(token)) {
+        setSetsLoading(false);
+      }
     }
   }, [authStatus]);
 
@@ -221,25 +260,137 @@ export default function DocumentationWorkspace() {
     void refreshList();
   }, [canUseWorkspace, refreshList]);
 
+  useEffect(() => {
+    // StrictMode выполняет setup → cleanup → setup: возвращаем true в setup,
+    // иначе после первого cleanup все post-await проверки mountedRef отбрасывают результат.
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      // Ответы запросов, начатых до размонтирования, не должны применяться.
+      listGuardRef.current.invalidate();
+      openGuardRef.current.invalidate();
+      parseGuardRef.current.invalidate();
+      cancelScrollToDrafts();
+      // Размонтирование: незакрытое подтверждение считаем отменой, чтобы не зависал await.
+      const pending = discardResolverRef.current;
+      discardResolverRef.current = null;
+      if (pending) pending(false);
+    };
+  }, []);
+
+  // SPA-переход по внутренним ссылкам при dirty: beforeunload не срабатывает для
+  // client-side навигации, поэтому перехватываем клик и показываем тот же confirm.
+  useEffect(() => {
+    if (!dirty) return;
+    const onClickCapture = (event: MouseEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      const target = event.target;
+      if (!(target instanceof Element)) return;
+      const anchor = target.closest<HTMLAnchorElement>("a[href]");
+      if (!anchor) return;
+      if (anchor.target && anchor.target !== "_self") return;
+      if (anchor.hasAttribute("download")) return;
+      const href = anchor.getAttribute("href") ?? "";
+      if (!href || href.startsWith("#") || href.toLowerCase().startsWith("javascript:")) return;
+      let url: URL;
+      try {
+        url = new URL(anchor.href, window.location.href);
+      } catch {
+        return;
+      }
+      if (url.origin !== window.location.origin) return;
+      const current = window.location.pathname + window.location.search + window.location.hash;
+      if (url.pathname + url.search + url.hash === current) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void (async () => {
+        const ok = await confirmDiscard();
+        if (!ok) return;
+        setDirty(false);
+        const base = import.meta.env.BASE_URL.replace(/\/+$/, "");
+        let to = url.pathname + url.search + url.hash;
+        if (base && (to === base || to.startsWith(`${base}/`))) {
+          to = to.slice(base.length) || "/";
+        }
+        navigate(to);
+      })();
+    };
+    document.addEventListener("click", onClickCapture, true);
+    return () => document.removeEventListener("click", onClickCapture, true);
+  }, [dirty, navigate]);
+
+  // Синхронизируем ref с текущим комплектом: после save/approve/open/generate/reset
+  // он используется для отбрасывания устаревших ответов.
+  useEffect(() => {
+    activeSetIdRef.current = currentSet?.id ?? null;
+  }, [currentSet]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
+
   const readiness = useMemo(() => countIssues(forms), [forms]);
   const localIssues = useMemo(
     () => getApprovalIssues(forms, signerName, signerRole, confirmSign),
     [forms, signerName, signerRole, confirmSign],
   );
 
+  function cancelScrollToDrafts() {
+    if (scrollRafRef.current !== null) {
+      window.cancelAnimationFrame(scrollRafRef.current);
+      scrollRafRef.current = null;
+    }
+    if (scrollTimerRef.current !== null) {
+      window.clearTimeout(scrollTimerRef.current);
+      scrollTimerRef.current = null;
+    }
+  }
+
   function scrollToDrafts() {
-    window.requestAnimationFrame(() => {
-      window.setTimeout(() => {
+    cancelScrollToDrafts();
+    scrollRafRef.current = window.requestAnimationFrame(() => {
+      scrollRafRef.current = null;
+      scrollTimerRef.current = window.setTimeout(() => {
+        scrollTimerRef.current = null;
         draftsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       }, 50);
     });
   }
 
+  function confirmDiscard(): Promise<boolean> {
+    if (!dirty) return Promise.resolve(true);
+    // Уже открыт диалог — не открываем второй; повторный вызов считаем отменой.
+    if (discardResolverRef.current) return Promise.resolve(false);
+    return new Promise<boolean>((resolve) => {
+      discardResolverRef.current = resolve;
+      setDiscardOpen(true);
+    });
+  }
+
+  function resolveDiscard(ok: boolean) {
+    const resolve = discardResolverRef.current;
+    discardResolverRef.current = null;
+    setDiscardOpen(false);
+    if (resolve) resolve(ok);
+  }
+
   function resetToNewDraft() {
+    // Сбрасываем контекст комплекта; provenance источника возвращаем к ручному вводу.
+    // Незавершённые open/parse относятся к прошлому контексту — инвалидируем их токены.
+    openGuardRef.current.invalidate();
+    parseGuardRef.current.invalidate();
+    activeSetIdRef.current = null;
     setRecord(getRecordDefaults());
-    setSourceKind("manual");
-    setSourceFilename(null);
-    setSourceText(null);
+    setSourceKind(MANUAL_GENERATION_SOURCE.kind);
+    setSourceFilename(MANUAL_GENERATION_SOURCE.filename);
+    setSourceText(MANUAL_GENERATION_SOURCE.text);
     setParseResult(null);
     setParseError(null);
     setParseNotice(null);
@@ -255,7 +406,15 @@ export default function DocumentationWorkspace() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
+  async function requestNewDraft(): Promise<void> {
+    // Не сбрасываем во время активных операций: UI disabled, guard на случай программного вызова.
+    if (operationBusy) return;
+    if (!(await confirmDiscard())) return;
+    resetToNewDraft();
+  }
+
   function handleRecordChange(key: string, value: string) {
+    if (operationBusy) return;
     setRecord((prev) => ({ ...prev, [key]: value }));
     setRecordErrors((prev) => {
       if (!prev[key]) return prev;
@@ -308,35 +467,75 @@ export default function DocumentationWorkspace() {
     if (fileInputRef.current) fileInputRef.current.value = "";
   }
 
+  function parseBlocked(): boolean {
+    return (
+      parseInFlightRef.current ||
+      generateInFlightRef.current ||
+      saveInFlightRef.current ||
+      approveInFlightRef.current ||
+      exportInFlightRef.current ||
+      operationBusy
+    );
+  }
+
   async function handleFileChange(file: File | null) {
     if (!file) return;
+    // Синхронный guard: не запускать второй parse до завершения первого или конфликтующей операции.
+    if (parseBlocked()) {
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
     if (!DEMO_MODE && authStatus !== "ready") {
       setParseError("Войдите, чтобы загружать файл и формировать комплекты.");
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
     }
+
+    // При dirty запрашиваем подтверждение: загрузка файла заменит черновик; без подтверждения не продолжаем.
+    if (dirty) {
+      const ok = await confirmDiscard();
+      if (!ok || !mountedRef.current) {
+        if (fileInputRef.current) fileInputRef.current.value = "";
+        return;
+      }
+    }
+
+    // Повторная проверка после await confirm: состояние busy могло измениться, пока диалог был открыт.
+    if (parseBlocked()) {
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
+    const token = parseGuardRef.current.begin();
+    parseInFlightRef.current = true;
     setParseBusy(true);
     setParseError(null);
     setParseNotice(null);
     setActionError(null);
     try {
       const result = await parseDocumentFile(file);
+      // Применяем результат только последнего актуального запроса.
+      if (!mountedRef.current || !parseGuardRef.current.isLatest(token)) return;
       const nextRecord: DocumentRecord = { ...getRecordDefaults(), ...result.suggested };
       setRecord(nextRecord);
-      setSourceKind("upload");
-      setSourceFilename(result.filename);
-      setSourceText(result.extracted_text);
+      // После успешного parse задаём provenance только после ответа.
+      const nextSource = sourceAfterFileUpload(result.filename, result.extracted_text);
+      setSourceKind(nextSource.kind);
+      setSourceFilename(nextSource.filename);
+      setSourceText(nextSource.text);
       setParseResult(result);
       setRecordErrors({});
+      // Parse создаёт новый черновик записи: сбрасываем текущий комплект из UI.
       setCurrentSet(null);
       setForms([]);
       setTitleInput("");
       setDirty(false);
+      activeSetIdRef.current = null;
       setSaveMessage(null);
       setConfirmSign(false);
       setSignComment("");
       setParseNotice("Файл разобран. Проверьте поля записи и нажмите «Сформировать черновики».");
     } catch (error) {
+      if (!mountedRef.current || !parseGuardRef.current.isLatest(token)) return;
       if (isAuthError(error)) {
         setParseError("Сессия истекла или нет доступа. Войдите снова и повторите загрузку файла.");
         setAuthStatus("anonymous");
@@ -344,63 +543,110 @@ export default function DocumentationWorkspace() {
         setParseError(errorMessage(error, "Не удалось разобрать файл."));
       }
     } finally {
-      setParseBusy(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      parseInFlightRef.current = false;
+      if (mountedRef.current && parseGuardRef.current.isLatest(token)) {
+        setParseBusy(false);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      }
     }
   }
 
   async function generateFromRecord(
     candidate: DocumentRecord,
-    source: { kind: DocumentSourceKind; filename: string | null; text: string | null },
-  ): Promise<boolean> {
-    setActionError(null);
-    setSaveMessage(null);
-
-    if (!DEMO_MODE && authStatus !== "ready") {
-      setActionError("Войдите, чтобы сформировать комплект документов.");
-      return false;
+    source: GenerationSource,
+    options: { discardConfirmed?: boolean } = {},
+  ): Promise<"created" | "cancelled" | "failed"> {
+    // Синхронный ref-guard защищает от повторного клика до re-render.
+    if (generateInFlightRef.current) return "failed";
+    // Генерация не пересекается с другой активной операцией (в т.ч. submit формы во время save/approve/open).
+    if (
+      operationBusy ||
+      parseInFlightRef.current ||
+      saveInFlightRef.current ||
+      approveInFlightRef.current ||
+      exportInFlightRef.current ||
+      openBusyId !== null
+    ) {
+      return "failed";
     }
-
-    const { errors, normalized } = validateDocumentRecord(candidate);
-    if (Object.keys(errors).length > 0) {
-      setRecordErrors(errors);
-      setActionError("Проверьте поля записи: есть ошибки или незаполненные обязательные поля.");
-      window.requestAnimationFrame(() => {
-        recordFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-      });
-      return false;
-    }
-
+    generateInFlightRef.current = true;
     setGenerateBusy(true);
+
     try {
+      if (!DEMO_MODE && authStatus !== "ready") {
+        setActionError("Войдите, чтобы сформировать комплект документов.");
+        return "failed";
+      }
+
+      // Dirty подтверждается до валидации/генерации: ошибка не должна съедать черновик с данными.
+      if (dirty && !options.discardConfirmed) {
+        const ok = await confirmDiscard();
+        if (!ok) return "cancelled";
+      }
+      // Повторная проверка после await: конфликтующая операция могла начаться во время диалога.
+      if (
+        !mountedRef.current ||
+        parseInFlightRef.current ||
+        saveInFlightRef.current ||
+        approveInFlightRef.current ||
+        exportInFlightRef.current ||
+        openBusyId !== null
+      ) {
+        return "cancelled";
+      }
+      // Сообщения очищаем только после подтверждения discard: отмена не должна съедать предыдущий статус.
+      setActionError(null);
+      setSaveMessage(null);
+
+      const { errors, normalized } = validateDocumentRecord(candidate);
+      if (Object.keys(errors).length > 0) {
+        setRecordErrors(errors);
+        setActionError("Проверьте поля записи: есть ошибки или незаполненные обязательные поля.");
+        window.requestAnimationFrame(() => {
+          recordFormRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        });
+        return "failed";
+      }
+
+      // Нормализуем provenance: ручной ввод не должен сохранять filename/text от старого источника.
+      const safeSource = normaliseGenerationSource(source);
       const created = await createDocumentSet({
         record: normalized,
-        source_kind: source.kind,
-        source_filename: source.kind === "upload" ? source.filename : null,
-        source_text: source.kind === "upload" ? source.text : null,
+        source_kind: safeSource.kind,
+        source_filename: safeSource.kind === "upload" ? safeSource.filename : null,
+        source_text: safeSource.kind === "upload" ? safeSource.text : null,
       });
+      if (!mountedRef.current) return "failed";
+
       setRecord(normalized);
       setCurrentSet(created);
       setForms(created.forms);
       setTitleInput(created.title);
       setDirty(false);
+      activeSetIdRef.current = created.id;
       setConfirmSign(false);
       setSignComment("");
       setSaveMessage(null);
       setActionError(null);
       await refreshList();
-      scrollToDrafts();
-      return true;
+      if (mountedRef.current) {
+        scrollToDrafts();
+      }
+      return "created";
     } catch (error) {
+      if (!mountedRef.current) return "failed";
       if (isAuthError(error)) {
         setActionError("Сессия истекла или нет доступа. Войдите снова, чтобы сформировать комплект.");
         setAuthStatus("anonymous");
       } else {
         setActionError(errorMessage(error, "Не удалось сформировать комплект документов."));
       }
-      return false;
+      return "failed";
     } finally {
-      setGenerateBusy(false);
+      generateInFlightRef.current = false;
+      if (mountedRef.current) {
+        setGenerateBusy(false);
+      }
     }
   }
 
@@ -411,37 +657,62 @@ export default function DocumentationWorkspace() {
 
   // Ответ ассистента применяется к записи; если запись полная и комплект ещё не
   // открыт, черновики формируются сразу. Сообщения чата не сохраняются в БД:
-  // в комплект попадают только распознанные поля записи.
+  // без ответа можно уйти при подтверждении dirty-сброса в разделе с записью.
   async function handleChatReply(reply: ChatReply): Promise<string | null> {
     if (reply.action === "reset") {
+      if (dirty) {
+        const ok = await confirmDiscard();
+        if (!ok) return "Действие отменено. Несохранённые изменения в разделе с записью остались на месте.";
+      }
       resetToNewDraft();
       return null;
     }
     if (reply.action === "example") {
+      // Пример заполняет только раздел записи; submit/dirty поведение остаётся на кнопках.
       handleFillExample();
       return null;
+    }
+    if (reply.action === "generate") {
+      // Сначала подтверждаем dirty-изменения независимо от наличия hasNewValues.
+      let discardConfirmed = false;
+      if (dirty) {
+        const ok = await confirmDiscard();
+        if (!ok) return "Действие отменено. Несохранённые изменения в разделе с записью остались на месте.";
+        discardConfirmed = true;
+      }
+      const candidate: DocumentRecord = reply.hasNewValues
+        ? { ...getRecordDefaults(), ...reply.merged }
+        : reply.merged;
+      const status = await generateFromRecord(candidate, {
+        kind: sourceKind,
+        filename: sourceFilename,
+        text: sourceText,
+      }, { discardConfirmed });
+      if (status === "created") {
+        if (reply.hasNewValues) {
+          // Черновик шага 1 и разбор файла очищаем только после успешного создания нового комплекта:
+          // при отмене/ошибке валидации текущая запись и её источник остаются прежними.
+          setRecordErrors({});
+          setParseResult(null);
+          setParseNotice(null);
+          setParseError(null);
+        }
+        return "Черновики 5 форм готовы. Проверьте поля каждой формы, отметьте формы как проверенные и подпишите комплект вручную в блоке «Проверка и подпись специалиста».";
+      }
+      if (status === "cancelled") {
+        return "Действие отменено. Несохранённые изменения в разделе с записью остались на месте.";
+      }
+      return "Не удалось сформировать черновики: проверьте сообщение об ошибке и нажмите «Сформировать черновики».";
     }
     if (reply.hasNewValues) {
       setRecord({ ...getRecordDefaults(), ...reply.merged });
       setRecordErrors({});
-      // Источник загруженного файла не затираем: чат мог лишь дополнить
-      // запись, и provenance файла должна сохраниться в комплекте.
+      // Обычный autosave; чистые сообщения сценария не подменяем текстом об autosave.
       setParseResult(null);
       setParseNotice(null);
       setParseError(null);
       setSaveMessage(null);
       setActionError(null);
-    }
-    if (reply.action === "generate") {
-      const ok = await generateFromRecord(reply.merged, {
-        kind: sourceKind,
-        filename: sourceFilename,
-        text: sourceText,
-      });
-      if (ok) {
-        return "Черновики 5 форм готовы. Проверьте поля каждой формы, отметьте формы как проверенные и подпишите комплект вручную в блоке «Проверка и подпись специалиста».";
-      }
-      return "Не удалось сформировать черновики: проверьте сообщение об ошибке и нажмите «Сформировать черновики».";
     }
     return null;
   }
@@ -463,6 +734,7 @@ export default function DocumentationWorkspace() {
     fieldKey: string,
     patch: Partial<Pick<DocumentDraftForm["fields"][number], "value" | "human_checked" | "comment">>,
   ) {
+    if (operationBusy) return;
     updateFormById(formId, (form) => ({
       ...form,
       fields: form.fields.map((field) => {
@@ -473,6 +745,7 @@ export default function DocumentationWorkspace() {
   }
 
   function handleTitleChange(value: string) {
+    if (operationBusy) return;
     setTitleInput(value);
     setDirty(true);
     setSaveMessage(null);
@@ -480,18 +753,26 @@ export default function DocumentationWorkspace() {
 
   async function handleSave() {
     if (!currentSet || currentSet.status === "approved") return;
+    if (saveInFlightRef.current || generateInFlightRef.current || parseInFlightRef.current) return;
+    if (openBusyId !== null) return;
+    const targetId = currentSet.id;
+    saveInFlightRef.current = true;
     setSaveBusy(true);
     setActionError(null);
     try {
       const payload = { ...formsToUpdate(forms), title: titleInput.trim() || undefined };
-      const updated = await updateDocumentSet(currentSet.id, payload);
+      const updated = await updateDocumentSet(targetId, payload);
+      // Не применяем устаревший ответ, если пользователь уже переключил/закрыл комплект.
+      if (!mountedRef.current || activeSetIdRef.current !== targetId) return;
       setCurrentSet(updated);
       setForms(updated.forms);
       setTitleInput(updated.title);
       setDirty(false);
+      activeSetIdRef.current = updated.id;
       setSaveMessage(`Сохранено: ${formatIsoNow()}`);
       await refreshList();
     } catch (error) {
+      if (!mountedRef.current || activeSetIdRef.current !== targetId) return;
       if (isAuthError(error)) {
         setActionError("Сессия истекла или нет доступа. Войдите снова, чтобы сохранить изменения.");
         setAuthStatus("anonymous");
@@ -499,65 +780,106 @@ export default function DocumentationWorkspace() {
         setActionError(errorMessage(error, "Не удалось сохранить изменения комплекта."));
       }
     } finally {
-      setSaveBusy(false);
+      saveInFlightRef.current = false;
+      if (mountedRef.current) {
+        setSaveBusy(false);
+      }
     }
   }
 
   async function handleApprove() {
     if (!currentSet || currentSet.status === "approved") return;
+    if (approveInFlightRef.current || saveInFlightRef.current || generateInFlightRef.current || parseInFlightRef.current) return;
+    if (openBusyId !== null) return;
+    const targetId = currentSet.id;
+    approveInFlightRef.current = true;
     setActionError(null);
     setSaveMessage(null);
 
     const issues = getApprovalIssues(forms, signerName, signerRole, confirmSign);
     if (issues.length > 0) {
-      setActionError(`Подписание невозможно: ${issues.join(" ")}`);
+      approveInFlightRef.current = false;
+      setActionError(`Нельзя подтвердить комплект: ${issues.join(" ")}`);
       return;
     }
 
     setApproveBusy(true);
+    let savedWorkingSet: DocumentSet | null = null;
     try {
       let workingSet = currentSet;
       if (dirty || titleInput.trim() !== currentSet.title) {
         const payload = { ...formsToUpdate(forms), title: titleInput.trim() || undefined };
-        workingSet = await updateDocumentSet(currentSet.id, payload);
+        workingSet = await updateDocumentSet(targetId, payload);
+        if (!mountedRef.current || activeSetIdRef.current !== targetId) return;
+        savedWorkingSet = workingSet;
+        // Синхронизируем dirty-черновик перед approve: подписывать нужно уже то, что на экране.
         setCurrentSet(workingSet);
         setForms(workingSet.forms);
         setTitleInput(workingSet.title);
         setDirty(false);
+        activeSetIdRef.current = workingSet.id;
       }
 
+      if (!mountedRef.current || activeSetIdRef.current !== targetId) return;
       const approved = await approveDocumentSet(workingSet.id, {
         confirm: true,
         signer_name: signerName.trim(),
         signer_role: signerRole.trim(),
         comment: signComment.trim() || undefined,
       });
+      if (!mountedRef.current || activeSetIdRef.current !== targetId) return;
       setCurrentSet(approved);
       setForms(approved.forms);
       setTitleInput(approved.title);
       setDirty(false);
+      activeSetIdRef.current = approved.id;
       setConfirmSign(false);
       setSaveMessage("Комплект подписан специалистом.");
       await refreshList();
     } catch (error) {
+      if (!mountedRef.current || activeSetIdRef.current !== targetId) return;
+      if (savedWorkingSet) {
+        // Save уже прошёл, approve нет: оставляем сохранённую версию на экране.
+        setCurrentSet(savedWorkingSet);
+        setForms(savedWorkingSet.forms);
+        setTitleInput(savedWorkingSet.title);
+        setDirty(false);
+        activeSetIdRef.current = savedWorkingSet.id;
+      }
       if (isAuthError(error)) {
-        setActionError("Сессия истекла или нет доступа. Войдите снова. Введённые данные сохранены на экране.");
+        if (savedWorkingSet) {
+          setActionError("Изменения сохранены, но подписать комплект не удалось: сессия истекла. Проверьте актуальную версию на сервере, войдите снова.");
+        } else {
+          setActionError("Сессия истекла или нет доступа. Войдите снова. Введённые данные сохранены на экране.");
+        }
         setAuthStatus("anonymous");
       } else {
-        setActionError(errorMessage(error, "Не удалось подписать комплект. Введённые данные сохранены на экране."));
+        if (savedWorkingSet) {
+          setActionError(`Изменения сохранены, но подписать комплект не удалось: ${errorMessage(error, "проверьте данные и повторите подтверждение подписи.")}`);
+        } else {
+          setActionError(errorMessage(error, "Не удалось подписать комплект. Введённые данные сохранены на экране."));
+        }
       }
     } finally {
-      setApproveBusy(false);
+      approveInFlightRef.current = false;
+      if (mountedRef.current) {
+        setApproveBusy(false);
+      }
     }
   }
 
   async function handleExport(setId: string) {
+    // Синхронный guard по ref: sync ref защищает от повторного клика до re-render.
+    if (exportInFlightRef.current) return;
+    exportInFlightRef.current = true;
     setExportBusyId(setId);
     setActionError(null);
     try {
       const result = await exportDocumentSet(setId);
+      if (!mountedRef.current) return;
       downloadHtml(result.filename, result.html);
     } catch (error) {
+      if (!mountedRef.current) return;
       if (isAuthError(error)) {
         setActionError("Сессия истекла или нет доступа. Войдите снова, чтобы скачать HTML.");
         setAuthStatus("anonymous");
@@ -565,16 +887,51 @@ export default function DocumentationWorkspace() {
         setActionError(errorMessage(error, "Не удалось скачать HTML комплекта."));
       }
     } finally {
-      setExportBusyId(null);
+      exportInFlightRef.current = false;
+      if (mountedRef.current) {
+        setExportBusyId(null);
+      }
     }
   }
 
   async function handleOpenSet(setId: string) {
+    // Блокируем открытие при других операциях; для open действует latest-wins.
+    if (
+      saveBusy ||
+      approveBusy ||
+      generateBusy ||
+      parseBusy ||
+      exportBusyId !== null ||
+      saveInFlightRef.current ||
+      approveInFlightRef.current ||
+      generateInFlightRef.current ||
+      parseInFlightRef.current ||
+      exportInFlightRef.current
+    ) {
+      return;
+    }
+    if (dirty) {
+      const ok = await confirmDiscard();
+      if (!ok || !mountedRef.current) return;
+      // После await подтверждения другая операция могла занять рабочий стол.
+      if (
+        saveInFlightRef.current ||
+        approveInFlightRef.current ||
+        generateInFlightRef.current ||
+        parseInFlightRef.current ||
+        exportInFlightRef.current
+      ) {
+        return;
+      }
+    }
+    const token = openGuardRef.current.begin();
     setOpenBusyId(setId);
     setActionError(null);
     setSaveMessage(null);
     try {
       const loaded = await getDocumentSet(setId);
+      // Применяем только последний актуальный ответ загрузки.
+      if (!mountedRef.current || !openGuardRef.current.isLatest(token)) return;
       setCurrentSet(loaded);
       setForms(loaded.forms);
       setTitleInput(loaded.title);
@@ -586,11 +943,17 @@ export default function DocumentationWorkspace() {
       setParseError(null);
       setRecordErrors({});
       setRecord({ ...getRecordDefaults(), ...(loaded.record ?? {}) });
-      setSourceKind(loaded.source_kind);
-      setSourceFilename(loaded.source_filename);
-      setSourceText(loaded.source_text);
+      // После открытия сохранённого комплекта сбрасываем provenance: новый документ
+      // по умолчанию должен быть manual, если пользователь не загрузил новый файл.
+      const nextSource = sourceAfterOpenSet();
+      setSourceKind(nextSource.kind);
+      setSourceFilename(nextSource.filename);
+      setSourceText(nextSource.text);
+      activeSetIdRef.current = loaded.id;
+      if (fileInputRef.current) fileInputRef.current.value = "";
       scrollToDrafts();
     } catch (error) {
+      if (!mountedRef.current || !openGuardRef.current.isLatest(token)) return;
       if (isAuthError(error)) {
         setActionError("Сессия истекла или нет доступа. Войдите снова, чтобы открыть комплект.");
         setAuthStatus("anonymous");
@@ -598,7 +961,9 @@ export default function DocumentationWorkspace() {
         setActionError(errorMessage(error, "Не удалось открыть комплект."));
       }
     } finally {
-      setOpenBusyId(null);
+      if (mountedRef.current && openGuardRef.current.isLatest(token)) {
+        setOpenBusyId(null);
+      }
     }
   }
   const showLoginGate = !DEMO_MODE && authStatus === "anonymous";
@@ -607,9 +972,10 @@ export default function DocumentationWorkspace() {
   const recordFieldError = (key: string) => recordErrors[key];
 
   const isApproved = currentSet?.status === "approved";
-  const canEditForms = Boolean(currentSet) && !isApproved;
-  const canSave = Boolean(currentSet) && !isApproved && dirty && !saveBusy && !approveBusy;
-  const canApprove = Boolean(currentSet) && !isApproved && !saveBusy && !approveBusy;
+  // Во время save/approve/export/open/generate/parse блокируем правки, чтобы состояние не менялось под async-операцией.
+  const canEditForms = Boolean(currentSet) && !isApproved && !operationBusy;
+  const canSave = Boolean(currentSet) && !isApproved && dirty && !operationBusy;
+  const canApprove = Boolean(currentSet) && !isApproved && !operationBusy;
 
   const eventType = (record.event_type ?? "").trim();
   const showEventTypeWarning = eventType !== "" && eventType !== "Профилактическая прививка";
@@ -679,7 +1045,7 @@ export default function DocumentationWorkspace() {
 
             <DocumentationChat
               record={record}
-              disabled={!canUseWorkspace || generateBusy || approveBusy || saveBusy || parseBusy}
+              disabled={!canUseWorkspace || operationBusy}
               canAutoGenerate={!currentSet || currentSet.status === "approved"}
               onReply={handleChatReply}
             />
@@ -701,7 +1067,7 @@ export default function DocumentationWorkspace() {
                       const file = e.target.files?.[0] ?? null;
                       void handleFileChange(file);
                     }}
-                    disabled={parseBusy || (!DEMO_MODE && authStatus !== "ready")}
+                    disabled={operationBusy || (!DEMO_MODE && authStatus !== "ready")}
                   />
                   <label htmlFor="docws-file" className={`docws-file__label${parseBusy ? " is-busy" : ""}`}>
                     <span className="docws-file__label-main">{parseBusy ? "Разбираем файл…" : "Выбрать файл"}</span>
@@ -769,12 +1135,17 @@ export default function DocumentationWorkspace() {
                   <div>
                     <p className="docws-subtitle">Запись вручную / проверка данных</p>
                     <p className="docws-hint">Проверьте поля после разбора файла или заполните запись вручную. Поля с * обязательны.</p>
+                    {currentSet && currentSet.source_kind === "upload" && sourceKind === "manual" ? (
+                      <p className="docws-hint" role="note">
+                        Открыт комплект с источником «файл». Источник новой генерации сброшен на «Запись вручную»: следующий комплект не унаследует файл, пока вы не загрузите новый.
+                      </p>
+                    ) : null}
                   </div>
                   <div className="docws-source__form-actions">
-                    <button type="button" className="btn btn--secondary btn--sm" onClick={handleFillExample} disabled={!DEMO_MODE && authStatus !== "ready"}>
+                    <button type="button" className="btn btn--secondary btn--sm" onClick={handleFillExample} disabled={operationBusy || (!DEMO_MODE && authStatus !== "ready")}>
                       Подставить пример
                     </button>
-                    <button type="button" className="btn btn--ghost btn--sm" onClick={handleClearRecord}>
+                    <button type="button" className="btn btn--ghost btn--sm" onClick={handleClearRecord} disabled={operationBusy}>
                       Очистить
                     </button>
                   </div>
@@ -800,6 +1171,7 @@ export default function DocumentationWorkspace() {
                             className="docws-input"
                             value={value}
                             required={field.required}
+                            disabled={operationBusy}
                             aria-invalid={Boolean(err)}
                             aria-describedby={describedBy}
                             onChange={(e) => handleRecordChange(field.key, e.target.value)}
@@ -819,6 +1191,7 @@ export default function DocumentationWorkspace() {
                             value={value}
                             required={field.required}
                             placeholder={field.placeholder}
+                            disabled={operationBusy}
                             aria-invalid={Boolean(err)}
                             aria-describedby={describedBy}
                             onChange={(e) => handleRecordChange(field.key, e.target.value)}
@@ -834,7 +1207,7 @@ export default function DocumentationWorkspace() {
                     <button
                       type="submit"
                       className="btn btn--primary"
-                      disabled={generateBusy || (!DEMO_MODE && authStatus !== "ready")}
+                      disabled={operationBusy || (!DEMO_MODE && authStatus !== "ready")}
                     >
                       {generateBusy ? "Формируем…" : "Сформировать черновики"}
                     </button>
@@ -888,7 +1261,7 @@ export default function DocumentationWorkspace() {
                     type="text"
                     value={titleInput}
                     onChange={(e) => handleTitleChange(e.target.value)}
-                    disabled={isApproved}
+                    disabled={isApproved || operationBusy}
                     maxLength={300}
                   />
                   <div className="docws-setbar__meta">
@@ -896,6 +1269,11 @@ export default function DocumentationWorkspace() {
                     <span>Создан: {formatDateTimeRu(currentSet.created_at)}</span>
                     <span>Обновлён: {formatDateTimeRu(currentSet.updated_at)}</span>
                   </div>
+                  {dirty ? (
+                    <p className="docws-hint docws-setbar__dirty-hint" role="status">
+                      Есть несохранённые изменения: печать использует текущие правки, а «Скачать HTML» — последнюю сохранённую версию.
+                    </p>
+                  ) : null}
                 </div>
                 <div className="docws-setbar__actions">
                   <button type="button" className="btn btn--secondary" onClick={() => window.print()}>
@@ -905,11 +1283,11 @@ export default function DocumentationWorkspace() {
                     type="button"
                     className="btn btn--secondary"
                     onClick={() => void handleExport(currentSet.id)}
-                    disabled={exportBusyId === currentSet.id}
+                    disabled={operationBusy}
                   >
                     {exportBusyId === currentSet.id ? "Готовим HTML…" : "Скачать HTML"}
                   </button>
-                  <button type="button" className="btn btn--ghost" onClick={resetToNewDraft}>
+                  <button type="button" className="btn btn--ghost" onClick={() => void requestNewDraft()} disabled={operationBusy}>
                     Новый комплект
                   </button>
                 </div>
@@ -918,7 +1296,7 @@ export default function DocumentationWorkspace() {
               {isApproved ? (
                 <Callout tone="success" title="Подписан специалистом" className="docws-inline-callout">
                   <p className="docws-callout__text">
-                    Подписан специалистом: {currentSet.approved_by_name ?? "—"}, {currentSet.approved_by_role ?? "—"}, {currentSet.approved_at ? formatDateTimeRu(currentSet.approved_at) : "—"}.
+                    Подпись специалиста: {currentSet.approved_by_name ?? "—"}, {currentSet.approved_by_role ?? "—"}, {currentSet.approved_at ? formatDateTimeRu(currentSet.approved_at) : "—"}.
                     Изменение и повторная подпись запрещены. Для исправлений сформируйте новый комплект.
                   </p>
                   {currentSet.sign_comment ? (
@@ -1093,6 +1471,7 @@ export default function DocumentationWorkspace() {
                         className="docws-input"
                         type="text"
                         value={signerName}
+                        disabled={operationBusy}
                         onChange={(e) => { setSignerTouched(true); setSignerName(e.target.value); }}
                         placeholder="Например: Иванова И.И."
                         autoComplete="name"
@@ -1105,6 +1484,7 @@ export default function DocumentationWorkspace() {
                         className="docws-input"
                         type="text"
                         value={signerRole}
+                        disabled={operationBusy}
                         onChange={(e) => { setSignerTouched(true); setSignerRole(e.target.value); }}
                         placeholder="Например: преподаватель / специалист (учебно)"
                       />
@@ -1116,6 +1496,7 @@ export default function DocumentationWorkspace() {
                         className="docws-input docws-input--textarea"
                         rows={2}
                         value={signComment}
+                        disabled={operationBusy}
                         onChange={(e) => setSignComment(e.target.value)}
                         placeholder="Например: проверено в учебном контуре, реальные данные не использовались"
                       />
@@ -1127,6 +1508,7 @@ export default function DocumentationWorkspace() {
                       id="docws-confirm"
                       type="checkbox"
                       checked={confirmSign}
+                      disabled={operationBusy}
                       onChange={(e) => setConfirmSign(e.target.checked)}
                     />
                     <span>Подтверждаю: я проверил(а) черновик и подписываю как специалист. Автоматическая подпись запрещена.</span>
@@ -1166,7 +1548,7 @@ export default function DocumentationWorkspace() {
               type="button"
               className="btn btn--secondary btn--sm"
               onClick={() => void refreshList()}
-              disabled={setsLoading || (!DEMO_MODE && authStatus !== "ready")}
+              disabled={setsLoading || operationBusy || (!DEMO_MODE && authStatus !== "ready")}
             >
               {setsLoading ? "Обновляем…" : "Обновить"}
             </button>
@@ -1175,7 +1557,12 @@ export default function DocumentationWorkspace() {
           {setsError ? (
             <Callout tone="danger" title="Не удалось загрузить список" className="docws-inline-callout">
               <p className="docws-callout__text">{setsError}</p>
-              <button type="button" className="btn btn--secondary btn--sm docws-retry" onClick={() => void refreshList()}>
+              <button
+                type="button"
+                className="btn btn--secondary btn--sm docws-retry"
+                onClick={() => void refreshList()}
+                disabled={operationBusy || setsLoading}
+              >
                 Повторить
               </button>
             </Callout>
@@ -1228,7 +1615,7 @@ export default function DocumentationWorkspace() {
                           type="button"
                           className="btn btn--secondary btn--sm"
                           onClick={() => void handleOpenSet(item.id)}
-                          disabled={openBusyId === item.id}
+                          disabled={operationBusy}
                         >
                           {openBusyId === item.id ? "Открываем…" : "Открыть"}
                         </button>
@@ -1236,7 +1623,7 @@ export default function DocumentationWorkspace() {
                           type="button"
                           className="btn btn--ghost btn--sm"
                           onClick={() => void handleExport(item.id)}
-                          disabled={exportBusyId === item.id}
+                          disabled={operationBusy}
                         >
                           {exportBusyId === item.id ? "Готовим…" : "Скачать HTML"}
                         </button>
@@ -1250,10 +1637,48 @@ export default function DocumentationWorkspace() {
         </div>
       </div>
 
+      <Modal
+        open={discardOpen}
+        onClose={() => resolveDiscard(false)}
+        title="Несохранённые изменения"
+        size="sm"
+        initialFocusRef={confirmCancelRef}
+        footer={
+          <>
+            <button
+              id="docws-confirm-cancel"
+              ref={confirmCancelRef}
+              type="button"
+              className="btn btn--primary"
+              onClick={() => resolveDiscard(false)}
+            >
+              Вернуться к редактированию
+            </button>
+            <button
+              id="docws-confirm-discard"
+              type="button"
+              className="btn btn--secondary"
+              onClick={() => resolveDiscard(true)}
+            >
+              Продолжить без сохранения
+            </button>
+          </>
+        }
+      >
+        <div id="docws-discard-confirm">
+          <p id="docws-discard-confirm-text">
+            В текущем комплекте есть несохранённые изменения в формах или названии. Если продолжить, эти изменения не будут сохранены.
+          </p>
+          <p className="docws-hint" id="docws-discard-confirm-hint">
+            Чтобы сохранить изменения, нажмите «Вернуться к редактированию», затем — «Сохранить изменения».
+          </p>
+        </div>
+      </Modal>
+
       <div className="docws-print" aria-hidden="true">
         <div className="docws-print__inner">
           <p className="docws-print__brand">ПрактикУМ — учебный комплект документов</p>
-          <h1 className="docws-print__title">{currentSet?.title || titleInput || "Черновик комплекта документов"}</h1>
+          <h1 className="docws-print__title">{titleInput.trim() || currentSet?.title || "Черновик комплекта документов"}</h1>
           <p className="docws-print__status">
             Статус: {currentSet ? statusLabel(currentSet.status).toUpperCase() : "ЧЕРНОВИК (НЕ СОХРАНЁН)"}
           </p>
@@ -1274,7 +1699,7 @@ export default function DocumentationWorkspace() {
                 ))}
                 <tr>
                   <th>Источник</th>
-                  <td>{sourceLabel(sourceKind, sourceFilename)}</td>
+                  <td>{sourceLabel(currentSet ? currentSet.source_kind : sourceKind, currentSet ? currentSet.source_filename : sourceFilename)}</td>
                 </tr>
               </tbody>
             </table>
@@ -1313,7 +1738,7 @@ export default function DocumentationWorkspace() {
             {currentSet?.status === "approved" ? (
               <table className="docws-print__table">
                 <tbody>
-                  <tr><th>Подписал (ФИО/идентификатор)</th><td>{currentSet.approved_by_name ?? "—"}</td></tr>
+                  <tr><th>Подпись (ФИО/специалист)</th><td>{currentSet.approved_by_name ?? "—"}</td></tr>
                   <tr><th>Роль/должность</th><td>{currentSet.approved_by_role ?? "—"}</td></tr>
                   <tr><th>Дата/время подписи</th><td>{currentSet.approved_at ? formatDateTimeRu(currentSet.approved_at) : "—"}</td></tr>
                   <tr><th>Комментарий</th><td>{currentSet.sign_comment?.trim() || "—"}</td></tr>

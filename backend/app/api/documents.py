@@ -207,6 +207,11 @@ def _validate_and_apply_forms(
         existing_fields = form.get("fields")
         if not isinstance(existing_fields, list):
             existing_fields = []
+        if any(not isinstance(field, dict) for field in existing_fields):
+            raise HTTPException(
+                status_code=422,
+                detail="Структура комплекта повреждена. Обновление невозможно.",
+            )
         existing_field_by_key: dict[str, dict[str, Any]] = {}
         for field in existing_fields:
             if isinstance(field, dict):
@@ -394,6 +399,11 @@ async def update_document_set(
 
     forms_raw = row.forms if isinstance(row.forms, list) else []
     existing_forms = [item for item in forms_raw if isinstance(item, dict)]
+    if len(existing_forms) != len(forms_raw):
+        raise HTTPException(
+            status_code=422,
+            detail="Структура комплекта повреждена. Обновление невозможно.",
+        )
     title = row.title
     if payload.title is not None:
         title = payload.title.strip()
@@ -418,6 +428,21 @@ async def update_document_set(
         updated_at=now,
         version=new_version,
     )
+    if updated == "conflict":
+        try:
+            await db.refresh(row)
+        except Exception:
+            # Если строку не удалось перечитать, всё равно блокируем запись.
+            pass
+        if row.status == "approved":
+            raise HTTPException(
+                status_code=409,
+                detail="Комплект подписан специалистом; изменения запрещены.",
+            )
+        raise HTTPException(
+            status_code=409,
+            detail="Комплект был изменён другой операцией. Обновите страницу и повторите попытку.",
+        )
 
     await AuditRepository(db).add(
         actor_id=user.id,
@@ -451,6 +476,11 @@ async def approve_document_set(
 
     forms_raw = row.forms if isinstance(row.forms, list) else []
     forms = [item for item in forms_raw if isinstance(item, dict)]
+    if len(forms) != len(forms_raw):
+        raise HTTPException(
+            status_code=409,
+            detail="Структура комплекта повреждена. Подписание невозможно.",
+        )
     if not forms or not all(bool(form.get("reviewed")) for form in forms):
         raise HTTPException(
             status_code=409,
@@ -459,10 +489,15 @@ async def approve_document_set(
 
     for form in forms:
         fields = form.get("fields")
-        if not isinstance(fields, list):
+        if not isinstance(fields, list) or not fields:
             raise HTTPException(
                 status_code=409,
                 detail="Есть поля «ТРЕБУЕТ ПРОВЕРКИ» без подтверждения специалистом.",
+            )
+        if any(not isinstance(field, dict) for field in fields):
+            raise HTTPException(
+                status_code=409,
+                detail="Структура комплекта повреждена. Подписание невозможно.",
             )
         for field in fields:
             if not isinstance(field, dict):
@@ -471,12 +506,13 @@ async def approve_document_set(
             value = str(field.get("value", ""))
             human_checked = bool(field.get("human_checked"))
             comment = str(field.get("comment", ""))
-            if status == "requires_verification" or value.strip() == "":
-                if not human_checked:
-                    raise HTTPException(
-                        status_code=409,
-                        detail="Есть поля «ТРЕБУЕТ ПРОВЕРКИ» без подтверждения специалистом.",
-                    )
+            # Неизвестный/неожиданный статус трактуем как требующий проверки.
+            needs_human_check = status != "filled" or value.strip() == ""
+            if needs_human_check and not human_checked:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Есть поля «ТРЕБУЕТ ПРОВЕРКИ» без подтверждения специалистом.",
+                )
             if value.strip() == "" and comment.strip() == "":
                 raise HTTPException(
                     status_code=409,
@@ -495,6 +531,13 @@ async def approve_document_set(
         updated_at=now,
         version=new_version,
     )
+    if updated == "already_approved":
+        raise HTTPException(status_code=409, detail="Комплект уже подписан специалистом.")
+    if updated == "conflict":
+        raise HTTPException(
+            status_code=409,
+            detail="Комплект был изменён другой операцией. Обновите страницу и повторите попытку.",
+        )
     await AuditRepository(db).add(
         actor_id=user.id,
         actor_role=user.role,
@@ -523,6 +566,11 @@ def _render_export_html(row: DocumentSetRow) -> str:
         status_label = "ПРОВЕРЕНО, НЕ ПОДПИСАНО"
     else:
         status_label = "ЧЕРНОВИК"
+
+    if row.source_kind == "upload":
+        source_label = f"Файл: {(row.source_filename or '').strip() or 'без имени'}"
+    else:
+        source_label = "Ручной ввод"
 
     record_rows = "".join(
         f"<tr><th>{esc(label)}</th><td>{esc(record.get(key, '')) or '—'}</td></tr>"
@@ -568,10 +616,13 @@ def _render_export_html(row: DocumentSetRow) -> str:
                 f"<td>{esc(status_display)}</td>"
                 "</tr>"
             )
+        form_reviewed = bool(form.get("reviewed"))
+        form_status_label = "проверена специалистом" if form_reviewed else "не проверена"
         form_sections.append(
             '<section class="form">'
             f"<h2>{esc(form.get('code', ''))} — {esc(form.get('title', ''))}</h2>"
             f'<p class="note">{esc(form.get("note", ""))}</p>'
+            f'<p class="form-status">Статус формы: {esc(form_status_label)}</p>'
             "<table><thead><tr><th>Поле</th><th>Значение</th><th>Статус</th></tr></thead>"
             f"<tbody>{''.join(field_rows)}</tbody></table>"
             "</section>"
@@ -613,25 +664,46 @@ def _render_export_html(row: DocumentSetRow) -> str:
       margin: 24px;
       color: #111;
       line-height: 1.4;
+      overflow-wrap: break-word;
     }}
+    * {{ box-sizing: border-box; }}
     h1 {{ margin-bottom: 4px; }}
-    .meta, .note, .disclaimer {{ margin: 8px 0; }}
+    .meta, .note, .disclaimer, .form-status {{ margin: 8px 0; }}
     .disclaimer {{ padding: 12px; border: 2px solid #a33; background: #fff8f8; }}
     .watermark {{ padding: 10px; border: 2px solid #555; font-weight: 700; margin: 16px 0; }}
-    table {{ width: 100%; border-collapse: collapse; margin: 10px 0 20px; }}
-    th, td {{ border: 1px solid #999; padding: 6px 8px; vertical-align: top; text-align: left; }}
+    table {{ width: 100%; border-collapse: collapse; margin: 10px 0 20px; table-layout: fixed; }}
+    thead {{ display: table-header-group; }}
+    th, td {{
+      border: 1px solid #999;
+      padding: 6px 8px;
+      vertical-align: top;
+      text-align: left;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+      white-space: normal;
+    }}
     th {{ background: #f3f3f3; }}
-    .form {{ page-break-inside: avoid; margin-top: 20px; }}
-    .signature {{ margin-top: 24px; padding: 12px; border: 1px solid #555; }}
+    .form {{ page-break-inside: avoid; break-inside: avoid; margin-top: 20px; }}
+    .signature {{
+      margin-top: 24px;
+      padding: 12px;
+      border: 1px solid #555;
+      page-break-inside: avoid;
+      break-inside: avoid;
+    }}
     .comment {{ margin-top: 4px; color: #444; font-size: 0.95em; }}
     @page {{ size: A4; margin: 12mm; }}
-    @media print {{ body {{ margin: 0; }} }}
+    @media print {{
+      body {{ margin: 0; }}
+      .form, .signature, tr {{ break-inside: avoid; page-break-inside: avoid; }}
+    }}
   </style>
 </head>
 <body>
   <h1>ПрактикУМ — учебный комплект документов</h1>
   <p class="meta"><strong>Комплект:</strong> {esc(row.title)}</p>
   <p class="meta"><strong>Идентификатор:</strong> {esc(row.id)}</p>
+  <p class="meta"><strong>Источник:</strong> {esc(source_label)}</p>
   <div class="watermark">Статус: {esc(status_label)}</div>
   <div class="disclaimer">
     <p><strong>Не медицинское изделие.</strong> Учебный контур.</p>

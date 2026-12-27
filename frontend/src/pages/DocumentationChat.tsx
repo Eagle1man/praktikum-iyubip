@@ -49,6 +49,23 @@ export default function DocumentationChat({
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const isNearBottomRef = useRef(true);
   const wasBusyRef = useRef(false);
+  // Синхронный guard: state busy обновляется асинхронно, поэтому ref блокирует повторный send до ре-рендера.
+  const sendInFlightRef = useRef(false);
+  // mountedRef выставляется в true на каждом setup: StrictMode делает mount → cleanup → mount,
+  // и без восстановления флаг остался бы false после первого цикла.
+  const mountedRef = useRef(true);
+  const focusRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      if (focusRafRef.current !== null) {
+        window.cancelAnimationFrame(focusRafRef.current);
+        focusRafRef.current = null;
+      }
+    };
+  }, []);
 
   function updateNearBottom() {
     const node = logRef.current;
@@ -82,7 +99,8 @@ export default function DocumentationChat({
 
   async function send(rawText: string) {
     const text = rawText.trim();
-    if (!text || locked) return;
+    if (!text || locked || sendInFlightRef.current) return;
+    sendInFlightRef.current = true;
     isNearBottomRef.current = true;
     setInput("");
     setEntries((prev) => [...prev, { id: nextEntryId("user"), role: "user", text, warnings: [] }]);
@@ -100,6 +118,7 @@ export default function DocumentationChat({
         { id: nextEntryId("assistant"), role: "assistant", text: reply.text, warnings: reply.warnings },
       ]);
       const followUp = await onReply(reply);
+      if (!mountedRef.current) return;
       if (followUp) {
         setEntries((prev) => [
           ...prev,
@@ -107,6 +126,7 @@ export default function DocumentationChat({
         ]);
       }
     } catch {
+      if (!mountedRef.current) return;
       setEntries((prev) => [
         ...prev,
         {
@@ -117,17 +137,22 @@ export default function DocumentationChat({
         },
       ]);
     } finally {
-      setBusy(false);
+      sendInFlightRef.current = false;
+      if (mountedRef.current) {
+        setBusy(false);
+      }
     }
   }
 
   function handleResetDialogue() {
-    if (locked) return;
+    if (locked || sendInFlightRef.current) return;
     isNearBottomRef.current = true;
     setEntries([welcomeEntry()]);
     setInput("");
-    requestAnimationFrame(() => {
-      if (!disabled) inputRef.current?.focus();
+    if (focusRafRef.current !== null) window.cancelAnimationFrame(focusRafRef.current);
+    focusRafRef.current = window.requestAnimationFrame(() => {
+      focusRafRef.current = null;
+      if (mountedRef.current && !disabled) inputRef.current?.focus();
     });
   }
 

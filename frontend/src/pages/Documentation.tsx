@@ -110,6 +110,8 @@ export default function Documentation() {
         </p>
       </div>
 
+      {/* Не размонтируем панели при переключении вкладок: так сохраняются несохранённые правки
+          и состояние чата на рабочем столе, а подтверждение пользователю не требуется. */}
       <div
         role="tabpanel"
         id="doc-panel-workspace"
@@ -117,7 +119,7 @@ export default function Documentation() {
         className="doc-tabpanel"
         hidden={activeTab !== "workspace"}
       >
-        {activeTab === "workspace" ? <DocumentationWorkspace /> : null}
+        <DocumentationWorkspace />
       </div>
 
       <div
@@ -127,7 +129,7 @@ export default function Documentation() {
         className="doc-tabpanel"
         hidden={activeTab !== "reference"}
       >
-        {activeTab === "reference" ? <DocumentationReference /> : null}
+        <DocumentationReference />
       </div>
     </div>
   );

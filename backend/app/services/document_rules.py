@@ -119,6 +119,8 @@ def _validate_rules_shape(data: object) -> dict[str, Any]:
     templates = data["templates"]
     if not isinstance(templates, list) or not templates:
         raise DocumentRulesError("templates должен быть непустым массивом")
+    if len(templates) != 5:
+        raise DocumentRulesError("templates должен содержать ровно 5 форм")
     seen_template_ids: set[str] = set()
     for t_index, template in enumerate(templates):
         if not isinstance(template, dict):
@@ -155,6 +157,10 @@ def _validate_rules_shape(data: object) -> dict[str, Any]:
             if transform is not None and not isinstance(transform, str):
                 raise DocumentRulesError(
                     f"templates[{t_index}].fields[{f_index}].transform должен быть строкой"
+                )
+            if transform not in (None, "", "date_ru", "year_ru", "join_series_dose"):
+                raise DocumentRulesError(
+                    f"templates[{t_index}].fields[{f_index}].transform неизвестен"
                 )
             if "fixed_status" in field:
                 fixed_status = field.get("fixed_status")
@@ -237,8 +243,18 @@ def _iso_to_year_ru(value: str) -> str | None:
 
 
 def _join_series_dose(record: dict[str, str]) -> str:
-    series = record.get("series", "").strip()
-    dose = record.get("dose", "").strip()
+    raw_series = record.get("series", "")
+    raw_dose = record.get("dose", "")
+    series = (
+        raw_series.strip()
+        if isinstance(raw_series, str)
+        else ("" if raw_series is None else str(raw_series).strip())
+    )
+    dose = (
+        raw_dose.strip()
+        if isinstance(raw_dose, str)
+        else ("" if raw_dose is None else str(raw_dose).strip())
+    )
     parts = [part for part in (series, dose) if part]
     return " / ".join(parts)
 
@@ -280,7 +296,7 @@ def build_draft_forms(
             if has_fixed:
                 value = str(fixed_value) if fixed_value is not None else ""
                 fixed_status = field.get("fixed_status")
-                if fixed_status == "requires_verification":
+                if fixed_status == "requires_verification" or not value.strip():
                     status = "requires_verification"
                     source_note = "Фиксированная учебная отметка; ТРЕБУЕТ ПРОВЕРКИ"
                 else:
@@ -301,7 +317,14 @@ def build_draft_forms(
                     )
             else:
                 source_key = source if isinstance(source, str) else ""
-                raw_value = record.get(source_key, "").strip() if source_key else ""
+                raw_source_value = record.get(source_key, "") if source_key else ""
+                if raw_source_value is None:
+                    raw_source_value = ""
+                raw_value = (
+                    raw_source_value.strip()
+                    if isinstance(raw_source_value, str)
+                    else str(raw_source_value).strip()
+                )
                 if not source_key or not raw_value:
                     value = ""
                     status = "requires_verification"

@@ -358,6 +358,20 @@ function extractPatch(text: string, now: Date, clearedKeys: Set<string>): {
       }
     }
   }
+  if (!patch.patient_label && !skipIdentity && !clearedKeys.has("patient_label")) {
+    const nameLike = firstGroup(text, [
+      new RegExp(`${patientRole}${patientSep}([А-ЯЁ][а-яё]+(?:\\s+[А-ЯЁ][а-яё]+){1,2})(?=[\\s,;.]|$)`, "i"),
+    ]);
+    if (nameLike) {
+      const value = collapse(nameLike);
+      if (looksLikeFullName(value) && !isGenericPatient(value)) {
+        realNameDetected = true;
+        warnings.push(
+          "Похоже на реальные ФИО. Для учебной записи используйте идентификатор вида «учебный пациент-01»; значение не записано.",
+        );
+      }
+    }
+  }
 
   const vaccineLabeled = firstGroup(text, [
     new RegExp(
@@ -440,6 +454,21 @@ function extractPatch(text: string, now: Date, clearedKeys: Set<string>): {
       } else {
         patch.specialist = value;
         notes.push(`Специалист — ${value}`);
+      }
+    }
+  }
+
+  if (!patch.specialist && !skipIdentity && !clearedKeys.has("specialist")) {
+    const nameLike = firstGroup(text, [
+      /(?:специалист|исполнитель|врач|медсестра|фельдшер|ответственный)\s*[:—\-]?\s*([А-ЯЁ][а-яё]+(?:\s+[А-ЯЁ][а-яё]+){1,2})(?=[\s,;.]|$)/i,
+    ]);
+    if (nameLike) {
+      const value = collapse(nameLike);
+      if (looksLikeFullName(value) || looksLikeSpecialistRealName(value)) {
+        realNameDetected = true;
+        warnings.push(
+          "Похоже на реальные ФИО специалиста. Используйте учебную роль, например «медсестра прививочного кабинета»; значение не записано.",
+        );
       }
     }
   }
@@ -683,7 +712,8 @@ export function respondToChat(request: ChatRequest): ChatReply {
     ...clearedLabels.filter((label) => !rules.record_fields.some((f) => f.label === label && Object.prototype.hasOwnProperty.call(cleanPatch, f.key))),
   ];
 
-  const warnings: string[] = [...extraction.warnings];
+  // Одинаковые предупреждения из разных веток разбора не дублируем в ответе.
+  const warnings: string[] = [...new Set(extraction.warnings)];
   const parts: string[] = [];
 
   if (formMentions.unsupported.length > 0) {
@@ -758,7 +788,7 @@ export function respondToChat(request: ChatRequest): ChatReply {
   } else if (asksExample) {
     action = "example";
     parts.push("Подставил учебный пример. Проверьте поля и сформируйте черновики.");
-  } else if (ready && !hardBlocked && (asksGenerate || (hasNewValues && canAutoGenerate && !autoBlocked))) {
+  } else if (ready && !hardBlocked && canAutoGenerate && (asksGenerate || (hasNewValues && !autoBlocked))) {
     action = "generate";
     parts.push("Запись полная — формирую черновики 5 форм. Дальше проверьте поля и подпишите вручную.");
   }

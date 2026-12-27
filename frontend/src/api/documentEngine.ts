@@ -195,11 +195,14 @@ function buildTemplateField(field: PipelineTemplateField, record: DocumentRecord
   };
 
   if (field.fixed_value !== undefined) {
-    const requiresVerification = field.fixed_status === "requires_verification";
+    const fixedValue = String(field.fixed_value ?? "");
+    // Пустое fixed-значение не должно считаться заполненным (паритет с backend).
+    const requiresVerification =
+      field.fixed_status === "requires_verification" || !fixedValue.trim();
     const status: DocumentFieldStatus = requiresVerification ? "requires_verification" : "filled";
     return {
       ...base,
-      value: field.fixed_value,
+      value: fixedValue,
       status,
       source_note: requiresVerification
         ? "Фиксированная учебная отметка; ТРЕБУЕТ ПРОВЕРКИ"
@@ -269,6 +272,18 @@ function buildTemplateField(field: PipelineTemplateField, record: DocumentRecord
       value: transformed,
       status: "filled",
       source_note: buildSourceNoteForFilled(source, field.transform),
+    };
+  }
+
+  // Неизвестное преобразование из изменённых правил не пропускаем как filled:
+  // безопаснее отдать значение на проверку специалистом.
+  const rawTransform: string = String(field.transform ?? "");
+  if (rawTransform !== "") {
+    return {
+      ...base,
+      value: raw,
+      status: "requires_verification",
+      source_note: "Неизвестное преобразование поля — ТРЕБУЕТ ПРОВЕРКИ",
     };
   }
 
@@ -604,7 +619,8 @@ function runRegexExtraction(
 
 export function parseTextInput(filename: string, extension: string, text: string): DocumentParseResult {
   const maxChars = PIPELINE_RULES.limits.max_source_chars ?? 20000;
-  const normalizedText = text.replace(/\r\n?/g, "\n");
+  // BOM снимаем до нормализации, иначе UTF-8-sig из backend и demo расходятся по разбору.
+  const normalizedText = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const textLength = normalizedText.length;
   const truncated = textLength > maxChars;
   const extractedText = truncated ? normalizedText.slice(0, maxChars) : normalizedText;
@@ -705,6 +721,11 @@ function fieldStatusLabel(status: DocumentFieldStatus): string {
 }
 
 export function buildExportHtml(set: DocumentSet): string {
+  const sourceLabel =
+    set.source_kind === "upload"
+      ? `Файл: ${set.source_filename?.trim() || "без имени"}`
+      : "Ручной ввод";
+
   const recordRows = PIPELINE_RULES.record_fields
     .map((field) => {
       const raw = String(set.record[field.key] ?? "").trim();
@@ -734,6 +755,7 @@ export function buildExportHtml(set: DocumentSet): string {
     <h2>${escapeHtml(form.title)}</h2>
   </div>
   <p class="form-note">${escapeHtml(form.note)}</p>
+  <p class="form-note">Статус формы: ${form.reviewed ? "проверена специалистом" : "не проверена"}</p>
   <table class="data-table">
     <thead>
       <tr><th>Поле</th><th>Значение</th><th>Статус</th><th>Комментарий</th></tr>
@@ -768,7 +790,8 @@ ${rows}
   <title>${escapeHtml(set.title)} — ПрактикУМ</title>
   <style>
     :root { color-scheme: light; }
-    body { margin: 0; padding: 24px; font-family: "Segoe UI", Arial, sans-serif; color: #1f2937; background: #f6f7fb; line-height: 1.4; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 24px; font-family: "Segoe UI", Arial, sans-serif; color: #1f2937; background: #f6f7fb; line-height: 1.4; overflow-wrap: break-word; }
     .page { max-width: 980px; margin: 0 auto; background: #ffffff; padding: 28px; border: 1px solid #d9dde7; }
     h1 { margin: 0 0 8px; font-size: 28px; }
     h2 { margin: 0; font-size: 20px; }
@@ -778,20 +801,24 @@ ${rows}
     .banner strong { display: block; margin-bottom: 4px; }
     .status { display: inline-block; padding: 6px 10px; border: 1px solid #9aa6b2; background: #f8fafc; font-weight: 700; margin: 8px 0 16px; }
     .meta { margin: 0 0 18px; padding: 0; list-style: none; }
-    .meta li { margin: 4px 0; }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-    th, td { border: 1px solid #cfd7e3; padding: 8px 10px; vertical-align: top; text-align: left; font-size: 14px; }
+    .meta li { margin: 4px 0; overflow-wrap: break-word; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; table-layout: fixed; }
+    th, td { border: 1px solid #cfd7e3; padding: 8px 10px; vertical-align: top; text-align: left; font-size: 14px; overflow-wrap: anywhere; word-break: break-word; white-space: normal; }
     th { background: #f3f5f8; }
-    .form-card { margin: 22px 0; page-break-inside: avoid; }
-    .form-head { display: flex; gap: 12px; align-items: baseline; margin-bottom: 6px; }
+    thead { display: table-header-group; }
+    .form-card { margin: 22px 0; page-break-inside: avoid; break-inside: avoid; }
+    .form-head { display: flex; gap: 12px; align-items: baseline; margin-bottom: 6px; flex-wrap: wrap; }
     .form-code { font-weight: 700; color: #334155; min-width: 90px; }
     .form-note { color: #5b6472; font-size: 14px; }
-    .signature { margin-top: 28px; padding-top: 16px; border-top: 1px solid #cfd7e3; }
+    .signature { margin-top: 28px; padding-top: 16px; border-top: 1px solid #cfd7e3; page-break-inside: avoid; break-inside: avoid; }
     .signature-grid { display: grid; gap: 8px; }
     .label { font-weight: 600; }
+    @page { size: A4; margin: 14mm 12mm; }
     @media print {
       body { background: #ffffff; padding: 0; }
       .page { border: none; padding: 0; max-width: none; }
+      .form-card, .signature { break-inside: avoid; page-break-inside: avoid; }
+      tr { break-inside: avoid; page-break-inside: avoid; }
     }
   </style>
 </head>
@@ -811,6 +838,7 @@ ${rows}
     <ul class="meta">
       <li><span class="label">Название комплекта:</span> ${escapeHtml(set.title)}</li>
       <li><span class="label">Идентификатор:</span> ${escapeHtml(set.id)}</li>
+      <li><span class="label">Источник:</span> ${escapeHtml(sourceLabel)}</li>
       <li><span class="label">Создан:</span> ${escapeHtml(formatDateTimeRu(set.created_at))}</li>
       <li><span class="label">Обновлён:</span> ${escapeHtml(formatDateTimeRu(set.updated_at))}</li>
     </ul>
@@ -834,4 +862,3 @@ ${formsHtml}
 </body>
 </html>`;
 }
-

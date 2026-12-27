@@ -150,7 +150,8 @@ def _extract_docx_text(data: bytes) -> str:
                 )
     except DocumentParseError:
         raise
-    except zipfile.BadZipFile as exc:
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError) as exc:
+        # Не возвращаем текст/содержимое исходного файла в сообщении об ошибке.
         raise DocumentParseError("Не удалось прочитать DOCX-файл.", status_code=422) from exc
 
     try:
@@ -197,11 +198,18 @@ def _extract_pdf_text(data: bytes) -> tuple[str, list[str]]:
     if pypdf_module is not None:
         try:
             reader = pypdf_module.PdfReader(io.BytesIO(data))
+            pages = list(reader.pages)
+            total_pages = len(pages)
             pages_text: list[str] = []
-            for page in list(reader.pages)[:MAX_PDF_PAGES]:
+            for page in pages[:MAX_PDF_PAGES]:
                 extracted = page.extract_text() or ""
                 if extracted.strip():
                     pages_text.append(extracted)
+            if total_pages > MAX_PDF_PAGES:
+                warnings.append(
+                    f"PDF: обработаны первые {MAX_PDF_PAGES} страниц из {total_pages}; "
+                    "остальные страницы не анализировались (ТРЕБУЕТ ПРОВЕРКИ)."
+                )
             text = "\n".join(pages_text).strip()
             if not text:
                 warnings.append(
@@ -425,20 +433,29 @@ def _parse_csv_record(
     warnings: list[str] = []
 
     # Обрабатываем CSV только по первой непустой строке заголовков.
-    lines = [line for line in text.split("\n") if line.strip()]
-    if len(lines) < 2:
+    # Не выбрасываем пустые строки из середины текста целиком: это ломает поля в кавычках.
+    raw_lines = text.split("\n")
+    header_index = next((i for i, line in enumerate(raw_lines) if line.strip()), None)
+    if header_index is None:
         return suggested, matches, warnings, False
-    header_line = lines[0]
-    delimiter = ";" if header_line.count(";") > header_line.count(",") else ","
-    reader = csv.DictReader(io.StringIO("\n".join(lines)), delimiter=delimiter)
-    fieldnames = [name.strip() for name in (reader.fieldnames or []) if isinstance(name, str)]
-    known = [name for name in fieldnames if name in RECORD_KEYS_ORDER]
-    if len(known) < 2:
+    header_line = raw_lines[header_index]
+    has_data_line = any(line.strip() for line in raw_lines[header_index + 1 :])
+    if not has_data_line:
         return suggested, matches, warnings, False
 
+    delimiter = ";" if header_line.count(";") > header_line.count(",") else ","
+    csv_text = "\n".join(raw_lines[header_index:])
     try:
+        reader = csv.DictReader(io.StringIO(csv_text), delimiter=delimiter)
+        fieldnames = [name.strip() for name in (reader.fieldnames or []) if isinstance(name, str)]
+        known = [name for name in fieldnames if name in RECORD_KEYS_ORDER]
+        if len(known) < 2:
+            return suggested, matches, warnings, False
         row = next(reader)
-    except StopIteration:
+    except (StopIteration, csv.Error, UnicodeDecodeError):
+        return suggested, matches, warnings, False
+    except Exception:
+        # Не показываем содержимое файла и не падаем 500 на битом CSV.
         return suggested, matches, warnings, False
     if not isinstance(row, dict):
         return suggested, matches, warnings, False
@@ -574,6 +591,19 @@ def parse_uploaded_file(filename: str | None, data: bytes) -> DocumentParseResul
     Не использует LLM/сеть. Не сохраняет содержимое. Возвращаемые данные безопасны
     для API ответов и предназначены для последующей проверки специалистом.
     """
+    try:
+        return _parse_uploaded_file_impl(filename, data)
+    except DocumentParseError:
+        raise
+    except Exception as exc:
+        # Не отдаём содержимое файла/внутренние детали наружу.
+        raise DocumentParseError(
+            "Не удалось разобрать файл. Проверьте формат и введите данные вручную.",
+            status_code=422,
+        ) from exc
+
+
+def _parse_uploaded_file_impl(filename: str | None, data: bytes) -> DocumentParseResult:
     rules = load_document_rules()
     max_source_chars, max_upload_bytes = (
         int(rules["limits"]["max_source_chars"]),

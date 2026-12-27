@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "./cx";
 
@@ -9,6 +9,7 @@ export interface ModalProps {
   children?: ReactNode;
   footer?: ReactNode;
   size?: "sm" | "md" | "lg";
+  initialFocusRef?: RefObject<HTMLElement | null>;
 }
 
 function getFocusable(container: HTMLElement): HTMLElement[] {
@@ -25,7 +26,15 @@ function getFocusable(container: HTMLElement): HTMLElement[] {
   );
 }
 
-export function Modal({ open, onClose, title, children, footer, size = "md" }: ModalProps) {
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  footer,
+  size = "md",
+  initialFocusRef,
+}: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
@@ -41,9 +50,10 @@ export function Modal({ open, onClose, title, children, footer, size = "md" }: M
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
-    // Фокусируем закрытие, чтобы клавиатурный пользователь сразу оказался внутри диалога.
+    // Фокус ставим на безопасный элемент управления (явный initialFocusRef или крестик закрытия),
+    // чтобы клавиатурный пользователь сразу оказался внутри диалога и не запустил деструктивное действие.
     const focusTimer = window.setTimeout(() => {
-      (closeRef.current ?? dialogRef.current)?.focus();
+      (initialFocusRef?.current ?? closeRef.current ?? dialogRef.current)?.focus();
     }, 0);
 
     function onKeyDown(event: KeyboardEvent): void {
