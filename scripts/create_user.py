@@ -1,4 +1,4 @@
-r"""CLI-скрипт создания пользователя для Практикума.
+r"""CLI-скрипт создания/обновления локального пользователя Практикума.
 
 Зачем отдельный скрипт, а не "создать руками в БД":
 - пароль хешируется тем же алгоритмом, что и приложение (scrypt из core.security);
@@ -6,24 +6,24 @@ r"""CLI-скрипт создания пользователя для Практ
 - один и тот же сценарий работает на локальной машине и на стенде.
 
 Запуск (из корня репозитория):
-    backend\.venv\Scripts\python.exe scripts\create_user.py --email a@b.c --name "Имя" --role student
+    backend\.venv\Scripts\python.exe scripts/create_user.py ^
+        --email user@example.org --name "Имя Фамилия" --role student --password "..."
 
-Пароль можно передать через --password; если не передан — скрипт генерирует
-случайный и печатает его один раз. Сгенерированный пароль больше нигде не
-сохраняется в открытом виде, поэтому его нужно сразу передать пользователю.
+Пароль передаётся через --password или запрашивается интерактивно (getpass).
+Скрипт не печатает пароль и хеш.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
-import secrets
+import getpass
+import re
 import sys
 from pathlib import Path
 
-# Скрипт может запускаться из корня репозитория или из каталога backend/.
-# Добавляем backend в sys.path по расположению файла, а не по текущему cwd,
-# чтобы импорт пакета app работал стабильно в обоих случаях.
+# Скрипт может запускаться из любой директории: путь к backend вычисляется
+# относительно расположения файла, а не текущего рабочего каталога.
 SCRIPT_PATH = Path(__file__).resolve()
 REPO_ROOT = SCRIPT_PATH.parents[1]
 BACKEND_DIR = REPO_ROOT / "backend"
@@ -31,79 +31,122 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.core.security import hash_password  # noqa: E402
-from app.db.session import get_session_factory, init_db  # noqa: E402
+from app.db.session import dispose_engine, get_session_factory, init_db  # noqa: E402
 from app.repositories.users import UserRepository  # noqa: E402
 
-ALLOWED_ROLES = ("student", "teacher", "methodist", "admin")
+ALLOWED_ROLES: tuple[str, ...] = ("student", "teacher", "methodist", "admin")
+# Простая проверка формата email: достаточно для CLI-валидации, не RFC 5322.
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
-def _parse_args(argv: list[str]) -> argparse.Namespace:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Создать пользователя Практикума в локальной БД."
+        prog="create_user",
+        description="Создать или обновить локального пользователя Практикума.",
     )
-    parser.add_argument("--email", required=True, help="Email пользователя (уникальный).")
-    parser.add_argument("--name", required=True, help="Отображаемое имя.")
+    parser.add_argument(
+        "--email",
+        required=True,
+        help="Email пользователя (нормализуется к lower-case).",
+    )
+    parser.add_argument(
+        "--name",
+        "--display-name",
+        dest="display_name",
+        required=True,
+        help="Отображаемое имя пользователя.",
+    )
     parser.add_argument(
         "--role",
         required=True,
-        help=f"Роль: {', '.join(ALLOWED_ROLES)}.",
+        choices=ALLOWED_ROLES,
+        help="Роль пользователя.",
     )
     parser.add_argument(
         "--password",
         default=None,
-        help="Пароль. Если не указан, будет сгенерирован случайный.",
+        help=(
+            "Пароль. Если не передан, будет запрошен интерактивно через getpass "
+            "(когда пароль нужен)."
+        ),
     )
-    return parser.parse_args(argv)
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="Если пользователь уже существует: обновить имя/роль/активность.",
+    )
+    parser.add_argument(
+        "--reset-password",
+        action="store_true",
+        help=(
+            "Вместе с --force: также заменить пароль "
+            "(требует --password или интерактивный ввод)."
+        ),
+    )
+    return parser
 
 
-async def _create_user(*, email: str, name: str, role: str, password: str | None) -> int:
-    # init_db() создаёт отсутствующие таблицы, чтобы скрипт был самодостаточным
-    # и не требовал отдельного шага миграции/инициализации перед первым запуском.
-    await init_db()
+def _validate_email(email: str) -> str | None:
+    if not email:
+        return "Ошибка: --email не может быть пустым."
+    if len(email) > 320:
+        return "Ошибка: --email слишком длинный (максимум 320 символов)."
+    if not _EMAIL_RE.match(email):
+        return "Ошибка: --email имеет недопустимый формат."
+    return None
 
-    generated = password is None
-    actual_password = password if password is not None else secrets.token_urlsafe(12)
-    password_hash = hash_password(actual_password)
 
-    factory = get_session_factory()
-    async with factory() as db:
-        repo = UserRepository(db)
-        existing = await repo.get_by_email(email)
-        if existing is not None:
-            # Не перезаписываем существующего пользователя: это мог бы быть
-            # неожиданный сброс пароля/роли. Оператор должен принять решение явно.
-            print(
-                f"Ошибка: пользователь с email '{email.strip().lower()}' уже существует "
-                f"(id={existing.id}, role={existing.role}).",
-                file=sys.stderr,
-            )
-            return 1
+def _validate_password(password: str) -> str | None:
+    if not password:
+        return "Ошибка: пароль не может быть пустым."
+    if len(password) < 8:
+        return "Ошибка: пароль должен содержать не менее 8 символов."
+    if len(password) > 256:
+        return "Ошибка: пароль слишком длинный (максимум 256 символов)."
+    return None
 
-        user = await repo.create(
-            email=email,
-            display_name=name,
-            role=role,
-            password_hash=password_hash,
+
+def _resolve_password(*, password_arg: str | None, prompt: str) -> str:
+    """Возвращает пароль из аргумента или запрашивает через getpass.
+
+    Пароль не печатается и не возвращается в сообщениях об ошибках.
+    """
+    if password_arg is not None:
+        password = password_arg
+    else:
+        try:
+            password = getpass.getpass(prompt)
+        except (EOFError, KeyboardInterrupt):
+            print("Ошибка: пароль не введён (нет интерактивного ввода).", file=sys.stderr)
+            raise SystemExit(2) from None
+    error = _validate_password(password)
+    if error:
+        print(error, file=sys.stderr)
+        raise SystemExit(2)
+    return password
+
+
+async def _run(args: argparse.Namespace) -> int:
+    email = str(args.email).strip().lower()
+    display_name = str(args.display_name).strip()
+    role = str(args.role).strip().lower()
+    password_arg: str | None = args.password
+    force: bool = bool(args.force)
+    reset_password: bool = bool(args.reset_password)
+
+    email_error = _validate_email(email)
+    if email_error:
+        print(email_error, file=sys.stderr)
+        return 2
+    if not display_name:
+        print("Ошибка: --name/--display-name не может быть пустым.", file=sys.stderr)
+        return 2
+    if len(display_name) > 200:
+        print(
+            "Ошибка: --name/--display-name слишком длинный (максимум 200 символов).",
+            file=sys.stderr,
         )
-        await db.commit()
-        # Обновляем объект после commit на случай триггеров/значений по умолчанию БД.
-        await db.refresh(user)
-
-    print(f"id: {user.id}")
-    print(f"email: {user.email}")
-    print(f"role: {user.role}")
-    print(f"password_generated: {'yes' if generated else 'no'}")
-    if generated:
-        # Единственный случай, когда пароль печатается: его не передал оператор,
-        # и показать его больше негде. В логах/аудите пароль не фиксируем.
-        print(f"password: {actual_password}")
-    return 0
-
-
-def main(argv: list[str] | None = None) -> int:
-    args = _parse_args(argv if argv is not None else sys.argv[1:])
-
-    role = args.role.strip().lower()
+        return 2
     if role not in ALLOWED_ROLES:
         print(
             f"Ошибка: недопустимая роль '{args.role}'. "
@@ -111,20 +154,113 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 2
-
-    email = args.email.strip()
-    name = args.name.strip()
-    if not email:
-        print("Ошибка: email не должен быть пустым.", file=sys.stderr)
-        return 2
-    if not name:
-        print("Ошибка: name не должен быть пустым.", file=sys.stderr)
-        return 2
-
-    try:
-        return asyncio.run(
-            _create_user(email=email, name=name, role=role, password=args.password)
+    if reset_password and not force:
+        print(
+            "Ошибка: --reset-password используется только вместе с --force "
+            "для существующего пользователя.",
+            file=sys.stderr,
         )
+        return 2
+    if password_arg is not None:
+        password_error = _validate_password(password_arg)
+        if password_error:
+            print(password_error, file=sys.stderr)
+            return 2
+
+    # init_db() создаёт отсутствующие таблицы, чтобы скрипт был самодостаточным.
+    await init_db()
+    session_factory = get_session_factory()
+    try:
+        async with session_factory() as session:
+            repo = UserRepository(session)
+            existing = await repo.get_by_email(email)
+
+            if existing is None:
+                if reset_password:
+                    print(
+                        "Предупреждение: --reset-password игнорируется при создании "
+                        "нового пользователя (пароль задаётся в любом случае)."
+                    )
+                password = _resolve_password(
+                    password_arg=password_arg,
+                    prompt="Пароль нового пользователя: ",
+                )
+                created = await repo.create(
+                    email=email,
+                    display_name=display_name,
+                    role=role,
+                    password_hash=hash_password(password),
+                )
+                await session.commit()
+                print("Пользователь создан.")
+                print(f"  id: {created.id}")
+                print(f"  email: {created.email}")
+                print(f"  display_name: {created.display_name}")
+                print(f"  role: {created.role}")
+                print(f"  is_active: {created.is_active}")
+                return 0
+
+            # Пользователь уже существует.
+            if not force:
+                print(
+                    "Пользователь уже существует: "
+                    f"email={existing.email}, id={existing.id}, role={existing.role}. "
+                    "Изменения не внесены (используйте --force для обновления).",
+                    file=sys.stderr,
+                )
+                return 1
+
+            changes: list[str] = []
+            if existing.display_name != display_name:
+                existing.display_name = display_name
+                changes.append("display_name")
+            if existing.role != role:
+                existing.role = role
+                changes.append("role")
+            if not existing.is_active:
+                existing.is_active = True
+                changes.append("is_active")
+
+            password_changed = False
+            if reset_password:
+                password = _resolve_password(
+                    password_arg=password_arg,
+                    prompt="Новый пароль пользователя: ",
+                )
+                existing.password_hash = hash_password(password)
+                password_changed = True
+                changes.append("password")
+            elif password_arg is not None:
+                # Безопасный дефолт: не менять пароль без явного --reset-password.
+                print(
+                    "Предупреждение: --password передан без --reset-password, "
+                    "пароль НЕ изменён.",
+                    file=sys.stderr,
+                )
+
+            await session.commit()
+
+            print("Пользователь обновлён (--force).")
+            print(f"  id: {existing.id}")
+            print(f"  email: {existing.email}")
+            print(f"  display_name: {existing.display_name}")
+            print(f"  role: {existing.role}")
+            print(f"  is_active: {existing.is_active}")
+            print(f"  password_changed: {'yes' if password_changed else 'no'}")
+            if changes:
+                print(f"  changed_fields: {', '.join(changes)}")
+            else:
+                print("  changed_fields: (нет изменений)")
+            return 0
+    finally:
+        await dispose_engine()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        return asyncio.run(_run(args))
     except KeyboardInterrupt:
         print("Прервано пользователем.", file=sys.stderr)
         return 130

@@ -106,6 +106,14 @@
    - `GET /api/sessions/{id}` с той же auth-cookie должен вернуть состояние с историей сообщений/действий (доказательство persistence в БД, а не в памяти процесса).
 6. Проверить негативные кейсы (опционально): запрос без cookie -> 401; POST без `X-CSRF-Token` -> 403; доступ к чужой сессии другим student -> 404 (см. `backend/app/core/deps.py`, тесты `backend/tests/test_auth.py`, `backend/tests/test_rbac.py`).
 
+### 7.1. Скрипты запуска/остановки (факт, волна 4)
+
+- В репозитории есть скрипты `scripts/install.ps1`, `scripts/start.ps1`, `scripts/health.ps1`, `scripts/stop.ps1` и канонический CLI `scripts/create_user.py` (обёртка совместимости: `backend/scripts/create_user.py`).
+- Проверено в этой волне: синтаксис PowerShell (`Parser::ParseFile`) для всех `.ps1`, `stop.ps1 -WhatIf` (dry-run, без остановки процессов), точечные pytest-тесты `backend/tests/test_ops_scripts.py` на временной SQLite-БД вне репозитория, `ruff check` для `scripts/create_user.py`, `backend/scripts/create_user.py`, `backend/tests/test_ops_scripts.py`.
+- Не проверялось в этой волне: реальный `install/start/health/stop` на чистой машине, реальный запуск сервисов, права ExecutionPolicy/антивирус/прокси.
+- Границы: `stop.ps1` останавливает только процессы проекта (PID-файлы `.run/` и/или порты 8000/5173 с проверкой командной строки); preview/E2E порты 4194/4173 не трогаются; данные не удаляются.
+- Подробности и команды: `docs/OPERATIONS.md`.
+
 ## 8. Слой 5 — учебный модуль «Автоматизация медицинской документации» (поверх P1)
 
 > Статус зафиксирован по факту кода/контента (без заявлений о прохождении CI или публикации). Финальный прогон проверок — при приёмке.
