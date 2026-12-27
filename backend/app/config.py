@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     app_name: str = "Praktikum IYuBIP Backend"
     llm_provider: str = "mock"
     vision_provider: str = "mock"
+    embedding_provider: str = "mock"
     frontend_origin: str = "http://localhost:5173"
     debug: bool = False
     app_edition: str = "campus"

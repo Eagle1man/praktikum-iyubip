@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from functools import lru_cache
+from pathlib import Path
 
 from app.config import PROJECT_ROOT
 from app.models.schemas import (
@@ -15,11 +16,22 @@ from app.models.schemas import (
 DATA_DIR = PROJECT_ROOT / "content" / "cases"
 
 
+def _is_safe_case_file(path: Path) -> bool:
+    """Защита от path traversal: читаем только реальные .json внутри каталога кейсов."""
+    root = DATA_DIR.resolve()
+    resolved = path.resolve()
+    return resolved.suffix.lower() == ".json" and root in resolved.parents
+
+
 @lru_cache(maxsize=1)
 def load_cases() -> list[CaseDetail]:
     """Загрузить все кейсы из JSON-файлов каталога data."""
     cases: list[CaseDetail] = []
+    if not DATA_DIR.exists():
+        return cases
     for path in sorted(DATA_DIR.glob("*.json")):
+        if not _is_safe_case_file(path):
+            continue
         raw = json.loads(path.read_text(encoding="utf-8"))
         cases.append(CaseDetail.model_validate(raw))
     return cases

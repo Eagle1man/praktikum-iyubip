@@ -17,7 +17,7 @@
 |---|---|---|---|---|
 | LLM | `llm_provider` в `backend/app/config.py` | `mock` | Реализован выбор через конфиг; рабочий контур сейчас mock | `ollama` упоминается в правилах/профилях как целевой локальный runtime (см. `AGENTS.md`, `docs/CAPACITY_PROFILE.md`), но как подключённый адаптер в этом документе не подтверждается. |
 | Vision | `vision_provider` в `backend/app/config.py` | `mock` | Реализован выбор через конфиг; рабочий контур сейчас mock | Реальный vision-адаптер не подключён (см. `docs/MODELS.md`). |
-| Embeddings (RAG) | Отдельного поля в `backend/app/config.py` сейчас нет | — | План/описание в документации | В `docs/CAPACITY_PROFILE.md` и `docs/MODELS.md` рассматриваются локальные embeddings (например BGE-M3 на CPU) как план; конкретная модель/лицензия не выбраны (`ТРЕБУЕТ ПРОВЕРКИ`). |
+| Embeddings (RAG) | `embedding_provider` в `backend/app/config.py` (по умолчанию `mock`) | `mock` | Интерфейс/конфиг зафиксированы; реальный провайдер не подключён | В `docs/CAPACITY_PROFILE.md` и `docs/MODELS.md` упоминаются локальные embeddings (например BGE-M3 на CPU) как план; конкретика модели/лицензии не выбрана (`ТРЕБУЕТ ПРОВЕРКИ`). |
 | ASR / TTS | Провайдерные интерфейсы предусмотрены архитектурой | — | План (SHOULD) | См. `docs/MODELS.md` (faster-whisper, Silero TTS). |
 
 **Честная граница:** «mock/ollama/local embeddings» — это допустимые направления стека. В коде сейчас явно зафиксированы только `llm_provider=mock` и `vision_provider=mock`; Ollama и локальные embeddings — целевой/планируемый локальный контур, не подтверждённый как подключённый в прод-контуре колледжа.

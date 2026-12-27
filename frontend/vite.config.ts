@@ -17,6 +17,32 @@ function spaFallbackPlugin(): Plugin {
   };
 }
 
+function manualChunks(id: string): string | undefined {
+  const normalized = id.replace(/\\/g, "/");
+  if (!normalized.includes("/node_modules/")) {
+    // Атлас/3D-слой держим отдельным чанком, чтобы основной UI не тащил его сразу.
+    if (normalized.includes("/src/atlas3d/") || normalized.includes("/src/atlas/")) {
+      return "atlas";
+    }
+    return undefined;
+  }
+  // Three и связанные рендерные зависимости изолируем в lazy-чанк.
+  if (
+    normalized.includes("/node_modules/three/") ||
+    normalized.includes("/node_modules/@react-three/")
+  ) {
+    return "three";
+  }
+  if (
+    normalized.includes("/node_modules/react/") ||
+    normalized.includes("/node_modules/react-dom/") ||
+    normalized.includes("/node_modules/react-router")
+  ) {
+    return "react-vendor";
+  }
+  return "vendor";
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "");
 
@@ -24,6 +50,15 @@ export default defineConfig(({ mode }) => {
     // По умолчанию корень; для GitHub Pages: VITE_BASE_PATH=/praktikum-iyubip/
     base: env.VITE_BASE_PATH || "/",
     plugins: [react(), spaFallbackPlugin()],
+    build: {
+      // Предупреждаем о тяжёлых чанках, но не скрываем проблему чрезмерным лимитом.
+      chunkSizeWarningLimit: 900,
+      rollupOptions: {
+        output: {
+          manualChunks,
+        },
+      },
+    },
     server: {
       port: 3000,
       proxy: {
