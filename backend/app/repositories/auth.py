@@ -32,6 +32,10 @@ class AuthSessionRepository:
 
         id и created_at генерируются здесь; raw token наружу не попадает.
         """
+        # Ограничиваем длину метаданных сети до размера колонок, чтобы аномально
+        # длинный заголовок не превращался в ошибку записи и 500 на логине.
+        safe_ip = ip[:64] if ip else None
+        safe_user_agent = user_agent[:512] if user_agent else None
         self._db.add(
             AuthSessionRow(
                 id=str(uuid4()),
@@ -40,8 +44,8 @@ class AuthSessionRepository:
                 created_at=datetime.now(UTC),
                 expires_at=expires_at,
                 revoked_at=None,
-                ip=ip,
-                user_agent=user_agent,
+                ip=safe_ip,
+                user_agent=safe_user_agent,
             )
         )
 
