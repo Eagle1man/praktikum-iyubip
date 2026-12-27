@@ -41,7 +41,7 @@ async def analyze_image(
     if len(cleaned_question) > MAX_QUESTION_LENGTH:
         raise HTTPException(
             status_code=422,
-            detail=f"Вопрос длиннее {MAX_QUESTION_LENGTH} символов",
+            detail=f"Вопрос слишком длинный (максимум {MAX_QUESTION_LENGTH} символов)",
         )
 
     # Читаем на один байт больше лимита, чтобы отличить «ровно 5 MB» от превышения.

@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Role = Literal["student", "patient", "tutor", "system", "examiner"]
 SessionStatus = Literal["briefing", "active", "debrief"]
@@ -25,6 +25,8 @@ class UserPublic(BaseModel):
 class LoginRequest(BaseModel):
     """Вход по локальной учётной записи."""
 
+    model_config = ConfigDict(extra="forbid")
+
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=1, max_length=256)
 
@@ -32,8 +34,20 @@ class LoginRequest(BaseModel):
 class ChatMessage(BaseModel):
     """Сообщение в диалоге сессии."""
 
+    model_config = ConfigDict(extra="forbid")
+
     role: Role = Field(description="Роль отправителя сообщения")
-    content: str = Field(min_length=1, description="Текст сообщения")
+    content: str = Field(min_length=1, max_length=4000, description="Текст сообщения")
+
+    @field_validator("content")
+    @classmethod
+    def _content_not_blank(cls, value: str) -> str:
+        # Пробелы не считаются содержанием: иначе пустое сообщение проходит min_length
+        # и сохраняется в историю/уходит в провайдер.
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Сообщение не должно быть пустым")
+        return stripped
 
 
 class CaseSummary(BaseModel):
@@ -120,14 +134,48 @@ class CasePublic(BaseModel):
 class SessionStartRequest(BaseModel):
     """Запрос на запуск сессии по кейсу."""
 
-    case_id: str = Field(description="Идентификатор кейса")
+    model_config = ConfigDict(extra="forbid")
+
+    case_id: str = Field(min_length=1, max_length=100, description="Идентификатор кейса")
+
+    @field_validator("case_id")
+    @classmethod
+    def _case_id_not_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Идентификатор кейса не должен быть пустым")
+        return stripped
 
 
 class ActionRequest(BaseModel):
     """Действие студента в рамках активной сессии."""
 
-    action_id: str = Field(description="Идентификатор действия из кейса")
-    note: str | None = Field(default=None, description="Необязательный комментарий студента")
+    model_config = ConfigDict(extra="forbid")
+
+    action_id: str = Field(
+        min_length=1, max_length=100, description="Идентификатор действия из кейса"
+    )
+    note: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Необязательный комментарий студента",
+    )
+
+    @field_validator("action_id")
+    @classmethod
+    def _action_id_not_blank(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped:
+            raise ValueError("Идентификатор действия не должен быть пустым")
+        return stripped
+
+    @field_validator("note")
+    @classmethod
+    def _note_normalized(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        stripped = value.strip()
+        return stripped or None
 
 
 class SessionActionLog(BaseModel):
