@@ -152,3 +152,24 @@ $env:DATABASE_URL="sqlite+aiosqlite:///./_tmp_migr.db"
 # 5) Удалить временные файлы
 Remove-Item -Force -ErrorAction SilentlyContinue .\_tmp_migr.db, .\_tmp_migr.db-journal, .\_tmp_migr.db-shm, .\_tmp_migr.db-wal, .\_tmp_meta.db
 ```
+
+## 7. Дополнение: проверка 0002 и повторный прогон (2026-12-27)
+
+Проверено на свежей временной SQLite-БД (вне репозитория, файл удалён после проверки) через Alembic API (`upgrade head`, `downgrade base`, повторный `upgrade head`) и инспекцию `sqlalchemy.inspect()`:
+
+- `upgrade head` применяет обе ревизии: `0001_initial -> 0002_document_sets` (head).
+- `current` после upgrade: `0002_document_sets (head)`.
+- `downgrade 0002_document_sets -> 0001_initial` удаляет только `document_sets`, остальные таблицы сохранены.
+- `downgrade base` удаляет все прикладные таблицы; остаётся только `alembic_version`.
+- Повторный `upgrade head` после полного downgrade проходит успешно.
+
+Сверка схемы после `upgrade head` с `Base.metadata` (таблицы/колонки/типы/nullable/PK/unique/индексы/FK): расхождений нет (включая `document_sets` и FK/индексы `ix_document_sets_owner_id`, `ix_document_sets_created_at`, а также FK `owner_id -> users.id` с `ON DELETE CASCADE`, `approved_by_user_id -> users.id` без `ondelete`).
+
+### Небольшое укрепление env.py
+
+В `backend/migrations/env.py` включён `render_as_batch` для SQLite (offline/online). Это соответствует правилу проекта для SQLite (ограничения `ALTER TABLE`) и не меняет текущие create/drop-миграции.
+
+### Ограничения
+
+- Проверка выполнена только на SQLite. На PostgreSQL требуется отдельный прогон (типы, DDL-транзакционность, поведение JSON/Boolean/defaults).
+- `alembic check`/autogenerate против существующей БД не запускались; сравнение сделано инспекцией metadata vs мигрированная схема.
