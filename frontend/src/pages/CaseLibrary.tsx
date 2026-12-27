@@ -414,7 +414,6 @@ export default function CaseLibrary() {
                   placeholder="Название или описание"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  aria-label="Поиск по названию и описанию"
                   autoComplete="off"
                   spellCheck={false}
                 />

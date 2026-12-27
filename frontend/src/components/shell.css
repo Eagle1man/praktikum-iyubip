@@ -414,7 +414,7 @@
   align-items: flex-start;
   gap: var(--sp-3);
   min-width: 0;
-  flex: 1 1 420px;
+  flex: 1 1 min(420px, 100%);
 }
 
 .app-footer__mark {

@@ -678,7 +678,7 @@
   align-items: flex-start;
   gap: 10px;
   min-width: 0;
-  flex: 1 1 280px;
+  flex: 1 1 min(280px, 100%);
 }
 
 .docws-draft-card__index {
@@ -942,7 +942,7 @@
 
 .docws-saved-card__main {
   min-width: 0;
-  flex: 1 1 320px;
+  flex: 1 1 min(320px, 100%);
 }
 
 .docws-saved-card__title-row {

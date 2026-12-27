@@ -1616,6 +1616,7 @@ export default function DocumentationWorkspace() {
                           className="btn btn--secondary btn--sm"
                           onClick={() => void handleOpenSet(item.id)}
                           disabled={operationBusy}
+                          aria-label={`Открыть: ${item.title}`}
                         >
                           {openBusyId === item.id ? "Открываем…" : "Открыть"}
                         </button>
@@ -1624,6 +1625,7 @@ export default function DocumentationWorkspace() {
                           className="btn btn--ghost btn--sm"
                           onClick={() => void handleExport(item.id)}
                           disabled={operationBusy}
+                          aria-label={`Скачать HTML: ${item.title}`}
                         >
                           {exportBusyId === item.id ? "Готовим…" : "Скачать HTML"}
                         </button>

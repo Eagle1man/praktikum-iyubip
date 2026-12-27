@@ -26,7 +26,7 @@
 
 .debrief-header__main {
   min-width: 0;
-  flex: 1 1 420px;
+  flex: 1 1 min(420px, 100%);
 }
 
 .debrief-kicker {
