@@ -1,4 +1,4 @@
-﻿import { Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { buttonClass } from "../components/ui";
 import "./NotFound.css";
 

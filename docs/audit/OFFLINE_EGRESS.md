@@ -1,4 +1,4 @@
-﻿# Offline / Egress Enforcement (static tests)
+# Offline / Egress Enforcement (static tests)
 
 Дата проверки: 2026-03-13 (ветка `feat/redesign-engineering`, локальная проверка).
 

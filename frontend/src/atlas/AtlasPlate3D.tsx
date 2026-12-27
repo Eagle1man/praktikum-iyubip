@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PLATE_MARKUP, PLATE_URL } from "./assets";
 import type { AtlasEntry, AtlasView } from "./types";
 import "./atlas-plate-3d.css";

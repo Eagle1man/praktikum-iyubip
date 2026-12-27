@@ -1,4 +1,4 @@
-﻿import type { DiagramDoc } from "../types";
+import type { DiagramDoc } from "../types";
 
 export const platformDiagram: DiagramDoc = {
   slug: "platform",

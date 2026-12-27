@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 /**
  * Генератор статических SVG-превью для схем атласа (frontend/src/explain/diagrams).
  *

@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import type { ReactElement } from "react";
 import { useNavigate } from "react-router-dom";
 import type { AuthUser } from "../auth/session";
