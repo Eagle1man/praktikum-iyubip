@@ -13,8 +13,10 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const ROOTS = ["frontend/src", "scripts", "docs"];
+const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const ROOTS = ["frontend/src", "scripts", "docs"].map((rel) => path.join(REPO_ROOT, rel));
 const SKIP_DIRS = new Set([
   "node_modules",
   ".venv",
@@ -213,8 +215,7 @@ function collectIssues(filePath, buf) {
 }
 
 function main() {
-  const cwd = process.cwd();
-  const roots = ROOTS.map((r) => path.join(cwd, r)).filter((r) => fs.existsSync(r));
+  const roots = ROOTS.filter((r) => fs.existsSync(r));
   if (roots.length === 0) {
     console.error("check_text_encoding: не найдены каталоги для проверки (ожидались frontend/src, scripts, docs).");
     process.exit(2);
@@ -225,7 +226,7 @@ function main() {
 
   for (const root of roots) {
     for (const filePath of walk(root)) {
-      const rel = path.normalize(path.relative(cwd, filePath));
+      const rel = path.normalize(path.relative(REPO_ROOT, filePath));
       if (rel === SELF) continue;
       if (shouldSkipFile(filePath)) continue;
       let buf;
