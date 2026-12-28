@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { listCases } from "../api/client";
 import { Badge } from "../components/ui/Badge";
@@ -414,7 +414,6 @@ export default function CaseLibrary() {
                   placeholder="Название или описание"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  aria-label="Поиск по названию и описанию"
                   autoComplete="off"
                   spellCheck={false}
                 />

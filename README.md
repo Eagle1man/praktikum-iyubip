@@ -17,7 +17,7 @@
 Рабочая оболочка оформлена в светлой теме UI v2 «Клиническая бумага»: горизонтальная шапка `.app-header` с навигацией и мобильным drawer (левой тёмной навигации `shell-rail` больше нет). Публичная часть (лендинг, «Для организаций») — светлая «бумажная» поверхность. Интерфейс работает в локальном режиме и в demo-режиме на GitHub Pages.
 
 - Маршруты: `/` (публичный лендинг), `/for-hospitals` («Для организаций»), `/cases` (библиотека кейсов), `/explain` (атлас схем), `/models` (реестр моделей), `/vision` (VQA по изображению), `/compare` (сравнение режимов), `/documentation` (учебный модуль «Автоматизация медицинской документации»).
-- Атлас схем (`/explain`) содержит интерактивные SVG-схемы с пояснениями; материалы учебные и требуют проверки специалистом.
+- Атлас схем (`/explain`) содержит 7 учебных записей (манифест `frontend/src/atlas/manifest.json`: heart, tooth, larynx, brain, abdomen, pelvis, skeleton) с интерактивными SVG/3D-пластинами и пояснениями; материалы учебные и требуют проверки специалистом.
 - В demo-режиме на GitHub Pages backend не требуется: интерфейс использует встроенные демо-данные.
 - Демо: https://eagle1man.github.io/praktikum-iyubip/
 - Подробнее: [docs/UI.md](docs/UI.md), [docs/UI_V2.md](docs/UI_V2.md), [docs/ATLAS.md](docs/ATLAS.md).
@@ -26,7 +26,7 @@
 
 Слой 5 — учебный модуль «Автоматизация медицинской документации»: рабочий учебный кабинет документов и справочник на одной странице `/documentation`.
 
-- **Рабочий стол документов** (вкладка по умолчанию): чат-ассистент «Шаг 1. Источник записи» (описать учебную запись словами — локальный детерминированный разбор без LLM, при полной записи сразу черновики, кроме случаев признаков ПДн или похожих на реальные ФИО / запроса формы вне каталога / относительной или неполной даты / очистки полей / уже открытого комплекта — тогда только по явной команде или кнопке «Сформировать черновики»; история чата не сохраняется) или загрузка учебного файла (TXT/MD/CSV/JSON/DOCX; PDF — текстовый слой, best-effort), или ручная запись → детерминированный разбор и проверка полей → генерация 5 связанных черновиков форм (112/у, 156/у-93, 064/у, журнал МИБП, форма № 5) по правилам `content/documentation/pipeline_rules.json` → правка, отметки «Проверено специалистом», комментарии → сохранение → явное подтверждение и подпись человеком (`черновик → проверено → подтверждено`; автоподпись запрещена) → печать/PDF в браузере и скачивание HTML. Сохранённые комплекты доступны в списке.
+- **Рабочий стол документов** (вкладка по умолчанию): чат-ассистент «Шаг 1. Источник записи» (описать учебную запись словами — локальный детерминированный разбор без LLM, при полной записи сразу черновики, кроме случаев признаков ПДн или похожих на реальные ФИО / запроса формы вне каталога / относительной или неполной даты / очистки полей / уже открытого комплекта — тогда только по явной команде или кнопке «Сформировать черновики»; история чата не сохраняется) или загрузка учебного файла (TXT/MD/CSV/JSON/DOCX; PDF — текстовый слой, best-effort), или ручная запись → детерминированный разбор и проверка полей → генерация 5 связанных черновиков форм (112/у, 156/у-93, 064/у, журнал МИБП, форма № 5) по правилам `content/documentation/pipeline_rules.json` → правка, отметки «Проверено специалистом», комментарии → сохранение → явное подтверждение и подпись человеком (`черновик → проверено → подтверждено`; автоподпись запрещена) → печать/PDF в браузере и скачивание HTML. Сохранённые комплекты доступны в списке. При несохранённых правках (`dirty`) разрушительные действия требуют подтверждения в модальном диалоге; после открытия сохранённого комплекта новая генерация по умолчанию использует источник `manual`, пока не загружен новый файл; устаревшие ответы операций не перезаписывают актуальное состояние (ADR-0014).
 - **Контур запуска:** на ВМ — backend + SQLite + вход; в demo-режиме GitHub Pages (`VITE_DEMO_MODE=true`) — локальная работа в браузере и сохранение в `localStorage` (без backend и без входа). В demo парсер поддерживает TXT/MD/CSV/JSON; DOCX/PDF разбираются на ВМ через backend.
 - **Справочник** (вкладка «Справочник»): прежний каталог — принципы/слои/стек/роли/риски и 55 форм в 6 файлах.
 - **Контент (источник правды):** `content/documentation/` — `SCHEMA.md` (контракт), `principles.json`, `pipeline_rules.json` (правила разбора и 5 шаблонов), `forms/*.json` (6 файлов, 55 форм).
@@ -35,7 +35,7 @@
 
 Ограничения (обязательные): учебная симуляция, не медицинское изделие и не система для реальной клинической эксплуатации. ИИ/автозаполнение готовит черновик — решение, проверка и подпись остаются за человеком; при сомнении поле маркируется «ТРЕБУЕТ ПРОВЕРКИ». Использовать только учебные/обезличенные данные, не вводить реальные ПДн. PDF обрабатывается по текстовому слою (best-effort); сканы/OCR не подключены. Локальная LLM для этого контура не обязательна и в MVP не подключена (детерминированные правила + mock-провайдер).
 
-Подробнее: [docs/DOCUMENTS_WORKSPACE.md](docs/DOCUMENTS_WORKSPACE.md), [docs/LAYER5_DOCUMENTATION.md](docs/LAYER5_DOCUMENTATION.md), [docs/decisions/ADR-0013-chat-intake.md](docs/decisions/ADR-0013-chat-intake.md), контракт — [content/documentation/SCHEMA.md](content/documentation/SCHEMA.md).
+Подробнее: [docs/DOCUMENTS_WORKSPACE.md](docs/DOCUMENTS_WORKSPACE.md), [docs/LAYER5_DOCUMENTATION.md](docs/LAYER5_DOCUMENTATION.md), [docs/decisions/ADR-0013-chat-intake.md](docs/decisions/ADR-0013-chat-intake.md), [docs/decisions/ADR-0014-documents-workspace-guards.md](docs/decisions/ADR-0014-documents-workspace-guards.md), контракт — [content/documentation/SCHEMA.md](content/documentation/SCHEMA.md).
 
 ## Для кого
 
@@ -59,8 +59,8 @@ MVP стартует с сестринского дела; кейсы по ст�
 - React + TypeScript интерфейс: список кейсов, сессия, разбор.
 - **Слой 5 (учебный модуль документации):** `/documentation` — рабочий стол документов (чат-ассистент по локальным правилам, загрузка файла/ручная запись → разбор → 5 черновиков → проверка/правка → подтверждение и подпись человеком → печать/HTML; сохранённые комплекты; на ВМ backend + SQLite + вход, в demo — браузер/`localStorage`) и вкладка «Справочник» (принципы + каталог 55 форм). Контент `content/documentation/` (`principles.json`, `pipeline_rules.json`, `forms/*.json`), API `GET /api/documentation` + `/api/documents/*`, demo-снимки документации и правил. Учебная симуляция, не медизделие; локальная LLM в MVP не подключена (детерминированные правила + mock).
 - 3 синтетических кейса (сестринское дело, стоматология, фармация) и чек-листы к ним.
-- SQLite для локального запуска; PowerShell-скрипты `install` / `start` / `health` для Windows.
-- Backend-тесты: `pytest` (включая модуль документации и рабочий стол документов: `tests/test_documentation.py`, `tests/test_documents.py`); frontend typecheck (`tsc --noEmit`) проходит; `ruff` и `mypy` strict — чисто. Актуальные результаты прогона — в отчёте приёмки.
+- SQLite для локального запуска; PowerShell-скрипты `install` / `start` / `health` / `stop` для Windows (см. [docs/OPERATIONS.md](docs/OPERATIONS.md)).
+- Backend-тесты: `pytest` (включая модуль документации и рабочий стол документов: `tests/test_documentation.py`, `tests/test_documents.py`, `tests/test_api_contract.py`, `tests/test_security_hardening.py`, `tests/test_db_ops.py`, `tests/test_cases_content.py`, `tests/test_local_ai_config.py`, `tests/test_ops_scripts.py`); frontend typecheck (`tsc --noEmit`) проходит; `ruff check app tests` и `mypy app` strict — чисто. Фактические проверки на 2026-12-27 (ветка `feat/full-readiness`, коммит `ab5fec4`): backend `pytest -q` — **192 passed, 1 skipped** (193 собрано); demo-сборка (`VITE_DEMO_MODE=true`, `VITE_BASE_PATH=/`) — OK; e2e `/documentation` — **184/184**, `check_landing.mjs --no-shots` — **67/67** (на свежей demo-сборке, preview :4194); `node scripts/check_chat_intake.mjs` — 149/149; `node scripts/check_workspace_guards.mjs` — 32/32; `node scripts/check_3d_bundle.mjs` — PASS; `node scripts/check_text_encoding.mjs` — OK (235 файлов); `python scripts/validate_documentation.py`, `validate_content.py`, `validate_atlas.py` — PASS; `sync_demo_documentation.mjs --check`, `sync_demo_content.mjs --check` — OK.
 
 ### Далее (по ТЗ, не реализовано)
 
@@ -120,9 +120,12 @@ React + Vite  ──HTTP/JSON──>  FastAPI
 
 ```powershell
 .\scripts\install.ps1   # venv, зависимости backend/frontend, .env из .env.example
-.\scripts\start.ps1     # backend :8000 + frontend :5173
+.\scripts\start.ps1     # backend :8000 + frontend :5173 (PID-файлы в .run/)
 .\scripts\health.ps1    # проверка /api/health и frontend
+.\scripts\stop.ps1      # безопасная остановка только процессов проекта (dry-run: -WhatIf)
 ```
+
+Подробнее о запуске, остановке, PID-файлах и `create_user.py` — [docs/OPERATIONS.md](docs/OPERATIONS.md). Скрипты `.ps1` выводят сообщения на ASCII, чтобы корректно работать в PowerShell 5.1 без UTF-8 BOM.
 
 Вручную:
 
@@ -157,7 +160,10 @@ node scripts/sync_demo_documentation.mjs
 # проверить, что demo-снимок актуален (CI/перед коммитом)
 node scripts/sync_demo_documentation.mjs --check
 
-# проверка правил чат-ассистента рабочего стола (142 проверки, без сети)
+# проверка guard'ов и provenance рабочего стола (без сети)
+node scripts/check_workspace_guards.mjs
+
+# проверка правил чат-ассистента рабочего стола (без сети)
 node scripts/check_chat_intake.mjs
 ```
 
@@ -170,11 +176,10 @@ node scripts/check_landing.mjs --base http://localhost:4173 --no-shots
 Создать учётную запись (после установки зависимостей):
 
 ```powershell
-# пароль сгенерируется и будет показан один раз
-backend\.venv\Scripts\python.exe scripts\create_user.py --email teacher@example.org --name "Преподаватель" --role teacher
+backend\.venv\Scripts\python.exe scripts\create_user.py --email teacher@example.org --name "Преподаватель" --role teacher --password "StrongPass123!"
 ```
 
-Пароль можно задать явно: `--password "..."`. Роли: `student`, `teacher`, `methodist`, `admin`.
+Пароль можно передать через `--password "..."` или ввести интерактивно (getpass); скрипт не печатает пароль и хеш. Для существующего пользователя обновление имени/роли — с `--force`, смена пароля — с `--force --reset-password`. Роли: `student`, `teacher`, `methodist`, `admin`. Обёртка `backend\scripts\create_user.py` делегирует в тот же скрипт.
 
 Вход в интерфейсе — `/login`. Каталог кейсов и сессии доступны только после входа; демо-сборка на GitHub Pages работает без backend и без входа.
 

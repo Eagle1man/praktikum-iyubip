@@ -64,6 +64,10 @@ class LoginRateLimiter:
         email_key = email.strip().lower()
 
         async with self._lock:
+            # Периодически убираем давно истёкшие ключи, чтобы in-memory словарь
+            # не рос на уникальных IP/email в долгоживущем процессе.
+            self._sweep(self._ip_hits, now)
+            self._sweep(self._email_hits, now)
             if self._is_limited(self._ip_hits, ip_key, self._per_ip, now):
                 raise HTTPException(status_code=429, detail=_RATE_LIMIT_DETAIL)
             if self._is_limited(self._email_hits, email_key, self._per_email, now):
@@ -86,6 +90,10 @@ class LoginRateLimiter:
         if hits is None:
             return False
         self._prune(hits, now)
+        if not hits:
+            # Удаляем пустой ключ, чтобы словарь не рос бесконечно на уникальных IP/email.
+            bucket.pop(key, None)
+            return False
         return len(hits) >= limit
 
     def _record(
@@ -103,12 +111,24 @@ class LoginRateLimiter:
             bucket[key] = hits
         self._prune(hits, now)
         hits.append(now)
+        if not hits:
+            # На практике не случится после append, но оставляем инвариант явным.
+            bucket.pop(key, None)
 
     def _prune(self, hits: deque[float], now: float) -> None:
         cutoff = now - self._window
         while hits and hits[0] <= cutoff:
             hits.popleft()
-        # Пустые deque оставляем — их немного; удаление не критично.
+
+    def _sweep(self, bucket: dict[str, deque[float]], now: float) -> None:
+        """Удаляет ключи, в которых не осталось попыток внутри окна."""
+        cutoff = now - self._window
+        stale_keys: list[str] = []
+        for key, hits in bucket.items():
+            if not hits or hits[-1] <= cutoff:
+                stale_keys.append(key)
+        for key in stale_keys:
+            bucket.pop(key, None)
 
 
 def build_login_rate_limiter(settings: Settings) -> LoginRateLimiter:

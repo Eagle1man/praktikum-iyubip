@@ -43,18 +43,39 @@ async def health() -> dict[str, object]:
     необязательных/внешних компонентов недоступна, что видно по полям статуса.
     """
     settings = get_settings()
-    provider = get_llm_provider(settings)
-    vision = get_vision_provider(settings)
+
+    # Провайдеры разрешаем отдельно: ошибка конфигурации одного компонента
+    # не должна превращать health в 500.
+    try:
+        llm_name = get_llm_provider(settings).name
+        llm_status = "ok"
+    except Exception:
+        llm_name = settings.llm_provider
+        llm_status = "unavailable"
+
+    try:
+        vision_name = get_vision_provider(settings).name
+        vision_status = "ok"
+    except Exception:
+        vision_name = settings.vision_provider
+        vision_status = "unavailable"
+
     database_status = await _check_database()
-    overall_status = "ok" if database_status == "ok" else "degraded"
+    overall_status = (
+        "ok"
+        if database_status == "ok" and llm_status == "ok" and vision_status == "ok"
+        else "degraded"
+    )
     return {
         "status": overall_status,
         "service": "praktikum-backend",
-        "llm_provider": provider.name,
-        "vision_provider": vision.name,
+        "llm_provider": llm_name,
+        "vision_provider": vision_name,
         "models_count": len(MODEL_REGISTRY),
         "mode": settings.llm_provider,
         "edition": settings.app_edition,
         "clinic_enabled": settings.clinic_feature_enabled,
         "database": database_status,
+        "llm_status": llm_status,
+        "vision_status": vision_status,
     }

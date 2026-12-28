@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, cast
+from typing import Any, Literal, cast
 
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import DocumentSetRow
@@ -85,13 +86,27 @@ class DocumentSetRepository:
         forms: list[dict[str, Any]],
         updated_at: datetime,
         version: int,
-    ) -> DocumentSetRow:
-        row.title = title
-        row.status = status
-        row.forms = cast(list[object], forms)
-        row.updated_at = updated_at
-        row.version = version
-        await self._db.flush()
+    ) -> DocumentSetRow | Literal["conflict"]:
+        # Условное обновление защищает от потерянных правок при гонке:
+        # если версию уже сдвинули другим запросом, возвращаем конфликт.
+        result = await self._db.execute(
+            update(DocumentSetRow)
+            .where(
+                DocumentSetRow.id == row.id,
+                DocumentSetRow.version == row.version,
+                DocumentSetRow.status != "approved",
+            )
+            .values(
+                title=title,
+                status=status,
+                forms=cast(list[object], forms),
+                updated_at=updated_at,
+                version=version,
+            )
+        )
+        if cast(CursorResult[Any], result).rowcount != 1:
+            return "conflict"
+        await self._db.refresh(row)
         return row
 
     async def mark_approved(
@@ -105,14 +120,34 @@ class DocumentSetRepository:
         sign_comment: str | None,
         updated_at: datetime,
         version: int,
-    ) -> DocumentSetRow:
-        row.status = "approved"
-        row.approved_at = approved_at
-        row.approved_by_user_id = approved_by_user_id
-        row.approved_by_name = approved_by_name
-        row.approved_by_role = approved_by_role
-        row.sign_comment = sign_comment
-        row.updated_at = updated_at
-        row.version = version
-        await self._db.flush()
+    ) -> DocumentSetRow | Literal["already_approved", "conflict"]:
+        # Атомарное условие не даёт подписать комплект дважды при гонке
+        # и не затирает чужое обновление версии.
+        result = await self._db.execute(
+            update(DocumentSetRow)
+            .where(
+                DocumentSetRow.id == row.id,
+                DocumentSetRow.status != "approved",
+                DocumentSetRow.version == row.version,
+            )
+            .values(
+                status="approved",
+                approved_at=approved_at,
+                approved_by_user_id=approved_by_user_id,
+                approved_by_name=approved_by_name,
+                approved_by_role=approved_by_role,
+                sign_comment=sign_comment,
+                updated_at=updated_at,
+                version=version,
+            )
+        )
+        if cast(CursorResult[Any], result).rowcount != 1:
+            try:
+                await self._db.refresh(row)
+            except Exception:
+                return "conflict"
+            if row.status == "approved":
+                return "already_approved"
+            return "conflict"
+        await self._db.refresh(row)
         return row

@@ -614,3 +614,99 @@ async def test_audit_written_without_content(student_client: TestClient) -> None
         dumped = json.dumps(meta, ensure_ascii=False)
         assert "Учебный пациент" not in dumped
         assert "Препарат" not in dumped
+
+
+def test_parse_csv_with_leading_blank_line(student_client: TestClient) -> None:
+    csv_text = (
+        "\n"
+        "event_date;patient_label;event_type;vaccine_name;specialist\n"
+        "2026-03-03;CSV Patient;Профилактическая прививка;Учебная вакцина;Медсестра\n"
+    )
+    r = student_client.post(
+        "/api/documents/parse",
+        files={"file": ("data.csv", csv_text.encode("utf-8"), "text/csv")},
+    )
+    assert r.status_code == 200
+    data = r.json()
+    assert data["suggested"]["patient_label"] == "CSV Patient"
+    assert data["suggested"]["event_date"] == "2026-03-03"
+    assert any("ТРЕБУЕТ ПРОВЕРКИ" in w for w in data["warnings"])
+
+
+def test_parse_csv_broken_structure_falls_back_without_500(student_client: TestClient) -> None:
+    # Битая CSV-структура не должна ронять API и не должна отдавать содержимое в detail.
+    broken = b'event_date,patient_label\n"unclosed,2026-01-01,xxx'
+    r = student_client.post(
+        "/api/documents/parse",
+        files={"file": ("broken.csv", broken, "text/csv")},
+    )
+    assert r.status_code == 200
+    data = r.json()
+    # Нет распознанных обязательных полей -> ручная проверка.
+    assert "missing_required" in data
+    assert any(
+        "вручную" in w.lower() or "распознаны" in w.lower() or "требует проверки" in w.lower()
+        for w in data["warnings"]
+    )
+
+
+def test_parse_docx_corrupted_zip_returns_controlled_422(student_client: TestClient) -> None:
+    # Повреждённый DOCX (сломанный zip-поток) -> контролируемая ошибка, без утечки текста.
+    docx_bytes = bytearray(_make_docx(["Пациент: Учебный", "Дата: 15.01.2026"]))
+    # Портим хвост архива, чтобы чтение zip-энтри сломалось.
+    for i in range(max(0, len(docx_bytes) - 20), len(docx_bytes) - 2):
+        docx_bytes[i] ^= 0xFF
+    r = student_client.post(
+        "/api/documents/parse",
+        files={
+            "file": (
+                "broken.docx",
+                bytes(docx_bytes),
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+        },
+    )
+    assert r.status_code == 422
+    detail = r.json()["detail"]
+    assert "DOCX" in detail
+    assert "Учебный" not in detail
+    assert "15.01.2026" not in detail
+
+
+def test_parse_unexpected_error_does_not_leak_text(monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from app.services import document_parser
+
+    def boom(*_args, **_kwargs):  # type: ignore[no-untyped-def]
+        raise RuntimeError("SENSITIVE secret-text-leak")
+
+    monkeypatch.setattr(document_parser, "_extract_text", boom)
+    with __import__("pytest").raises(document_parser.DocumentParseError) as exc_info:
+        document_parser.parse_uploaded_file("note.txt", b"patient=secret")
+    err = exc_info.value
+    assert err.status_code == 422
+    assert "secret-text-leak" not in err.detail
+    assert "SENSITIVE" not in err.detail
+    assert "разобрать" in err.detail.lower() or "вручную" in err.detail.lower()
+
+
+def test_parse_pdf_with_many_pages_warns_when_pypdf_available(student_client: TestClient) -> None:
+    pytest = __import__("pytest")
+    pytest.importorskip("pypdf")
+    from pypdf import PdfWriter  # type: ignore[import-not-found]
+
+    writer = PdfWriter()
+    for _ in range(21):
+        writer.add_blank_page(width=200, height=200)
+    buf = io.BytesIO()
+    writer.write(buf)
+    pdf_bytes = buf.getvalue()
+
+    r = student_client.post(
+        "/api/documents/parse",
+        files={"file": ("many.pdf", pdf_bytes, "application/pdf")},
+    )
+    assert r.status_code == 200
+    data = r.json()
+    assert data["extension"] == "pdf"
+    # Если pypdf установлен, лишние страницы должны быть явно отмечены.
+    assert any("первые 20 страниц" in w for w in data["warnings"])

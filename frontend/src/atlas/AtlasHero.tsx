@@ -1,4 +1,4 @@
-﻿import { useMemo } from "react";
+import { useMemo } from "react";
 import type { AtlasEntry } from "./types";
 import "./atlas-hero.css";
 

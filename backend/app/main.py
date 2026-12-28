@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api import auth, cases, documentation, documents, health, models, sessions, vision
@@ -26,15 +26,48 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
 def create_app() -> FastAPI:
     settings = get_settings()
-    app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
+    # debug управляет только отдачей деталей ошибок самим FastAPI/Starlette:
+    # в debug-режиме показывается traceback, в обычном — нейтральный ответ 500.
+    app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan, debug=settings.debug)
+
+    # CORS: только конкретный origin. Wildcard с credentials небезопасен и запрещён
+    # браузером; при ошибочной конфигурации не подставляем "*".
+    frontend_origin = settings.frontend_origin.strip()
+    if not frontend_origin or frontend_origin == "*":
+        frontend_origin = "http://localhost:5173"
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=[settings.frontend_origin],
+        allow_origins=[frontend_origin],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @app.middleware("http")
+    async def add_security_headers(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        """Добавляет базовые защитные заголовки к ответам API.
+
+        Заголовки выбраны консервативно: не ломают SPA/CSRF и локальную сборку,
+        но уменьшают риски MIME-sniffing, clickjacking и утечки referrer.
+        HSTS намеренно не ставится: локальный контур может работать по HTTP.
+        """
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault(
+            "Permissions-Policy",
+            "camera=(), microphone=(), geolocation=()",
+        )
+        response.headers.setdefault(
+            "Content-Security-Policy",
+            "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+        )
+        response.headers.setdefault("Cache-Control", "no-store")
+        return response
 
     # Публичные маршруты: проверка живости, реестр моделей и вход.
     app.include_router(health.router, prefix="/api", tags=["health"])

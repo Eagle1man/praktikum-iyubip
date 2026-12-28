@@ -43,6 +43,12 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="Выполнить удаление. Без этого флага скрипт только показывает кандидатов.",
     )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=None,
+        help="Максимум записей к удалению за запуск (по умолчанию: без лимита).",
+    )
     return parser.parse_args(argv)
 
 
@@ -59,11 +65,17 @@ def _is_candidate(row: AuthSessionRow, now: datetime) -> tuple[bool, str]:
     return False, "active"
 
 
-async def _run(*, apply: bool) -> int:
+async def _run(*, apply: bool, limit: int | None = None) -> int:
+    if limit is not None and limit < 1:
+        print("Ошибка: --limit должен быть положительным целым числом.", file=sys.stderr)
+        return 2
+
     settings = get_settings()
     db_url = settings.database_url
     print(f"database_url: {db_url}")
     print(f"mode: {'APPLY (удаление)' if apply else 'DRY-RUN (без изменений)'}")
+    if limit is not None:
+        print(f"limit: {limit}")
     print()
 
     factory = get_session_factory()
@@ -84,24 +96,31 @@ async def _run(*, apply: bool) -> int:
             else:
                 active_count += 1
 
+        selected = candidates if limit is None else candidates[:limit]
+        skipped_by_limit = len(candidates) - len(selected)
+
         print(f"Всего auth_sessions: {len(rows)}")
         print(f"Активных (не трогаем): {active_count}")
         print(f"Кандидатов на очистку: {len(candidates)}")
+        if limit is not None:
+            print(f"Будет обработано в этом запуске (с учётом limit): {len(selected)}")
+            if skipped_by_limit > 0:
+                print(f"Отложено из-за limit: {skipped_by_limit}")
 
-        if not candidates:
+        if not selected:
             print()
             print("Нечего удалять.")
             await session.rollback()
             return 0
 
-        expired_count = sum(1 for _, reason in candidates if reason == "expired")
-        revoked_count = sum(1 for _, reason in candidates if reason == "revoked")
+        expired_count = sum(1 for _, reason in selected if reason == "expired")
+        revoked_count = sum(1 for _, reason in selected if reason == "revoked")
         print(f"  - просроченных (expires_at < now): {expired_count}")
         print(f"  - отозванных (revoked_at IS NOT NULL): {revoked_count}")
         print()
 
         print("Кандидаты (id, user_id, reason, expires_at, revoked_at):")
-        for row, reason in candidates:
+        for row, reason in selected:
             print(
                 f"  {row.id}  user={row.user_id}  reason={reason}  "
                 f"expires_at={row.expires_at.isoformat()}  revoked_at={row.revoked_at}"
@@ -113,7 +132,7 @@ async def _run(*, apply: bool) -> int:
             await session.rollback()
             return 0
 
-        candidate_ids = [row.id for row, _ in candidates]
+        candidate_ids = [row.id for row, _ in selected]
         # Удаляем только выбранные auth_sessions. audit_events не трогаем.
         await session.execute(
             delete(AuthSessionRow).where(AuthSessionRow.id.in_(candidate_ids))
@@ -125,9 +144,9 @@ async def _run(*, apply: bool) -> int:
     return 0
 
 
-async def _main_async(*, apply: bool) -> int:
+async def _main_async(*, apply: bool, limit: int | None) -> int:
     try:
-        return await _run(apply=apply)
+        return await _run(apply=apply, limit=limit)
     finally:
         # Освобождаем соединения движка, чтобы процесс завершился чисто.
         await dispose_engine()
@@ -136,7 +155,7 @@ async def _main_async(*, apply: bool) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv if argv is not None else sys.argv[1:])
     try:
-        return asyncio.run(_main_async(apply=args.apply))
+        return asyncio.run(_main_async(apply=args.apply, limit=args.limit))
     except KeyboardInterrupt:
         print("Прервано пользователем.", file=sys.stderr)
         return 130

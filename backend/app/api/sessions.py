@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings, get_settings
@@ -24,6 +26,11 @@ from app.services.scoring import score_session
 
 router = APIRouter()
 
+SessionIdPath = Annotated[
+    str,
+    Path(min_length=1, max_length=100, description="Идентификатор сессии"),
+]
+
 
 def _provider(settings: Settings = Depends(get_settings)) -> LLMProvider:
     return get_llm_provider(settings)
@@ -31,6 +38,20 @@ def _provider(settings: Settings = Depends(get_settings)) -> LLMProvider:
 
 def _client_ip(request: Request) -> str | None:
     return request.client.host if request.client else None
+
+
+def _raise_for_engine_value_error(exc: ValueError) -> None:
+    """Преобразует ValueError движка в контролируемый HTTP-ответ.
+
+    Бизнес-ошибки (сессия завершена, действие не найдено) остаются 400.
+    Рассинхрон «сессия есть, а кейс удалён из контента» не должен быть 500.
+    """
+    message = str(exc)
+    if message.startswith("Кейс ") and message.endswith(" не найден"):
+        raise HTTPException(
+            status_code=404, detail="Связанный кейс для сессии не найден"
+        ) from None
+    raise HTTPException(status_code=400, detail=message) from exc
 
 
 async def _audit(
@@ -73,7 +94,7 @@ async def start_session(
 
 @router.get("/sessions/{session_id}", response_model=SessionState)
 async def get_session(
-    session_id: str,
+    session_id: SessionIdPath,
     user: UserRow = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> SessionState:
@@ -83,11 +104,16 @@ async def get_session(
         return await CaseEngine(db).get_session(session_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError:
+        # Кейс удалён/переименован после создания сессии: не 500, но и не успех.
+        raise HTTPException(
+            status_code=404, detail="Связанный кейс для сессии не найден"
+        ) from None
 
 
 @router.post("/sessions/{session_id}/message", response_model=SessionState)
 async def post_message(
-    session_id: str,
+    session_id: SessionIdPath,
     message: ChatMessage,
     request: Request,
     provider: LLMProvider = Depends(_provider),
@@ -101,14 +127,14 @@ async def post_message(
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _raise_for_engine_value_error(exc)
     await _audit(db, user, request, "session.message", session_id)
     return state
 
 
 @router.post("/sessions/{session_id}/action", response_model=SessionState)
 async def post_action(
-    session_id: str,
+    session_id: SessionIdPath,
     action: ActionRequest,
     request: Request,
     user: UserRow = Depends(get_current_user),
@@ -121,14 +147,14 @@ async def post_action(
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _raise_for_engine_value_error(exc)
     await _audit(db, user, request, "session.action", session_id)
     return state
 
 
 @router.post("/sessions/{session_id}/debrief", response_model=ScoreReport)
 async def debrief_session(
-    session_id: str,
+    session_id: SessionIdPath,
     request: Request,
     provider: LLMProvider = Depends(_provider),
     user: UserRow = Depends(get_current_user),
@@ -142,11 +168,12 @@ async def debrief_session(
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _raise_for_engine_value_error(exc)
 
     case = get_case(state.case_id)
     if case is None:
-        raise HTTPException(status_code=500, detail="Кейс сессии не найден")
+        # Кейс мог быть удалён после debrief: отдаём контролируемую ошибку без 500.
+        raise HTTPException(status_code=404, detail="Связанный кейс для сессии не найден")
 
     report = score_session(state, case)
     # Отчёт — часть состояния сессии: сохраняем, чтобы он пережил перезапуск

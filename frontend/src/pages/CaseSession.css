@@ -31,7 +31,7 @@
   align-items: center;
   gap: var(--sp-3);
   min-width: 0;
-  flex: 1 1 420px;
+  flex: 1 1 min(420px, 100%);
 }
 
 .cs-back {
@@ -552,6 +552,11 @@
   overflow-y: auto;
   padding: 14px 18px;
   background: var(--surface-1);
+}
+
+.cs-messages:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }
 
 .cs-messages__empty {

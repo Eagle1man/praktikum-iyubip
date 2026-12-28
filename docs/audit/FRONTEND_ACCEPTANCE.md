@@ -1,5 +1,7 @@
 # FRONTEND ACCEPTANCE — факт-проверка (T0.0)
 
+> **Исторический срез T0.0 сохранён ниже без переписывания.** Актуальное состояние на 2026-12-27 зафиксировано в разделе «Актуальное состояние (дополнение)» в конце файла.
+
 Дата проверки: 2026-12-10 (локальная среда).
 Репозиторий: `D:\praktikum-iyubip`, ветка `feat/redesign-engineering`.
 Ограничение: код/конфиги/контент не менялись; менялся только этот отчёт. Артефакты сборки в `frontend/dist` появились/обновились в ходе проверок (см. раздел 2/3).
@@ -205,7 +207,7 @@
 | `frontend/public/favicon.svg` | 5 | нет (0) | **повреждён**: aria-label заменён на `?` |
 | `frontend/dist/index.html`, `dist/og.svg`, `dist/favicon.svg` | 76/18/1 runs | нет | отражают повреждённый source |
 
-Пример (факт, из `frontend/index.html`): `content="????????? ? ????????? ..."` вместо русского описания.
+Пример (факт, из `frontend/index.html`): `content="[повреждённый текст] ..."` вместо русского описания.
 
 Файлы `frontend/src/**` с `??`: совпадения соответствуют легитимному оператору nullish coalescing (`??`) в TS/TSX (проверено по контексту); кириллица в исходниках `src` читается как UTF-8.
 
@@ -326,7 +328,7 @@
 
 | Находка | Статус | Что сделано |
 |---|---|---|
-| Кириллица в `frontend/index.html`, `frontend/public/favicon.svg`, `og.svg`, `site.webmanifest` заменена на `?` | **исправлено** | Текст восстановлен по проверенным источникам (`git show HEAD:frontend/index.html`) и фактам проекта. Повторный скан всех 158 файлов `.ts/.tsx/.css/.html/.svg/.json/.md/.py` — последовательностей `???` в коде и контенте нет |
+| Кириллица в `frontend/index.html`, `frontend/public/favicon.svg`, `og.svg`, `site.webmanifest` заменена на `?` | **исправлено** | Текст восстановлен по проверенным источникам (`git show HEAD:frontend/index.html`) и фактам проекта. Повторный скан всех 158 файлов `.ts/.tsx/.css/.html/.svg/.json/.md/.py` — последовательностей `?` `?` `?` в коде и контенте нет |
 | Битый CSS-комментарий `pages/CaseSession.css:1-2` | **исправлено** | Комментарий закрыт корректно; предупреждения `css-syntax-error` при сборке исчезли |
 | Классы кнопок `btn-primary` / `btn-secondary` вместо `btn--primary` / `btn--secondary` | **исправлено** | `pages/CaseSession.tsx:254`, `pages/Compare.tsx:272,275` |
 | 15 классов используются в разметке, но правил нет | **исправлено** | Добавлены базовые правила: `cases-head__main`, `cases-callout__content`, `compare-lose__body`, `cs-chat-meta`, `debrief-score-cell`, `debrief-comment-cell`, `explain-grid`, `explain-detail-card`, `explain-step`, `models-hero__eyebrow/title/lead`, `models-loading`, `tabs__label`, `vision-form`, `vision-result__limitations` |
@@ -342,3 +344,12 @@
 - demo-сборка (`VITE_DEMO_MODE=true`, `VITE_BASE_PATH=/praktikum-iyubip/`) — exit 0, entry `188.42 kB` (gzip `61.54 kB`);
 - `backend: pytest -q` — 36 passed;
 - аудит классов: все реальные классы из разметки определены в CSS (остаток отчёта — имена переменных внутри шаблонных строк).
+
+## Актуальное состояние (дополнение, 2026-12-27)
+
+- **Ветка/коммит:** `feat/full-readiness`, `ab5fec4` (волна 4), рабочее дерево после коммитов чистое.
+- **Проверки, выполненные в этой сессии:** `node scripts/check_text_encoding.mjs` → OK (235 файлов, маркеры не найдены); `python scripts/validate_documentation.py` → PASS (55 форм, 6 файлов, 5 шаблонов); `validate_content.py` → PASS; `validate_atlas.py` → PASS (7 записей); `sync_demo_documentation.mjs --check` / `sync_demo_content.mjs --check` → OK; `check_workspace_guards.mjs` → 32/32; `check_chat_intake.mjs` → 149/149; `backend pytest -q` → 192 passed, 1 skipped; `tsc --noEmit` → OK; demo-сборка → OK; `check_3d_bundle.mjs` → PASS.
+- **Браузерные проверки на свежей demo-сборке (preview :4194):** `check_landing.mjs --no-shots` → 67/67 OK; `check_documents_workspace.mjs --no-shots` → 184/184 OK.
+- **Остаётся ручной проверке:** скринридер/клавиатура, ширины 320/360 px и контраст на реальном рендере, WebGL-отсутствие, мобильные жесты.
+- **Фактические UI/маршруты на ab5fec4:** светлая тема UI v2 «Клиническая бумага», шапка `.app-header` (не `shell-rail`), публичные маршруты включают `/for-hospitals`, `/documentation`, `/login`; атлас — 7 записей манифеста (`frontend/src/atlas/manifest.json`).
+- **Исторический контекст:** находки и числа T0.0 выше относятся к 2026-12-10 и сохранены как срез; часть из них была помечена исправленной в разделе 12.

@@ -50,6 +50,10 @@ export function PlateViewer({ entry }: PlateViewerProps) {
     loadModel3D(entry.id)
       .then((model) => {
         if (!alive) return;
+        // Если модель не найдена, сбрасываем отметку, чтобы можно было повторить попытку.
+        if (model === null) {
+          loadStartedFor.current = null;
+        }
         setState({ model, loading: false, failed: model === null });
       })
       .catch(() => {
@@ -107,19 +111,20 @@ export function PlateViewer({ entry }: PlateViewerProps) {
               }}
             />
           </Suspense>
+        ) : state.failed ? (
+          <>
+            <p className="plate-mode__loading" role="status">
+              3D-модель недоступна. Показана 2D-пластина.
+            </p>
+            <AtlasPlate3D entry={entry} />
+          </>
         ) : (
           <p className="plate-mode__loading" role="status">
-            {state.failed ? "3D-модель недоступна. Показана 2D-пластина." : "Загрузка 3D-модели…"}
+            Загрузка 3D-модели…
           </p>
         )
       ) : (
         <AtlasPlate3D entry={entry} />
-      )}
-
-      {mode === "3d" && state.failed && (
-        <button type="button" className="plate-mode__btn" onClick={() => setMode("2d")}>
-          Вернуться к 2D-пластине
-        </button>
       )}
     </div>
   );

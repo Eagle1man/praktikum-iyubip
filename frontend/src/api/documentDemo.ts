@@ -116,7 +116,21 @@ function ensureUploadFileAllowed(file: File): string {
 export async function parseDocumentFile(file: File): Promise<DocumentParseResult> {
   const filename = normalizeFilename(file.name || "upload.txt");
   const ext = ensureUploadFileAllowed(file);
-  const text = await file.text();
+  // Паритет с backend (_decode_text_bytes): сначала строгий UTF-8, затем CP1251.
+  // file.text() всегда декодирует как UTF-8 и превращает CP1251 в символы замены.
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    try {
+      text = new TextDecoder("windows-1251").decode(bytes);
+    } catch {
+      throw new Error(
+        "Не удалось прочитать текст файла (неподдерживаемая кодировка UTF-8 или CP1251).",
+      );
+    }
+  }
   return parseTextInput(filename, ext, text);
 }
 

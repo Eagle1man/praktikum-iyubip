@@ -21,8 +21,8 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 from app.config import get_settings  # noqa: E402
-from app.db.base import Base  # noqa: E402
 from app.db import models  # noqa: E402,F401
+from app.db.base import Base  # noqa: E402
 
 config = context.config
 
@@ -37,14 +37,21 @@ def get_url() -> str:
     return get_settings().database_url
 
 
+def _is_sqlite_url(url: str) -> bool:
+    return url.startswith("sqlite")
+
+
 def run_migrations_offline() -> None:
     """Запуск миграций в offline-режиме (без подключения, только SQL-скрипт)."""
+    url = get_url()
     context.configure(
-        url=get_url(),
+        url=url,
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
+        # SQLite не поддерживает большинство ALTER TABLE — batch-режим обязателен.
+        render_as_batch=_is_sqlite_url(url),
     )
 
     with context.begin_transaction():
@@ -56,6 +63,8 @@ def do_run_migrations(connection: Connection) -> None:
         connection=connection,
         target_metadata=target_metadata,
         compare_type=True,
+        # Для SQLite включаем batch-режим (копирование таблицы), чтобы ALTER TABLE работал.
+        render_as_batch=connection.dialect.name == "sqlite",
     )
 
     with context.begin_transaction():

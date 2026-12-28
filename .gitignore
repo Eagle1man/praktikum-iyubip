@@ -30,6 +30,7 @@ Thumbs.db
 .idea/
 
 # Data / local models (root-level runtime dirs)
+/.run/
 /data/
 /storage/
 *.db

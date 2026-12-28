@@ -20,11 +20,11 @@ from app.services.case_store import get_case
 
 
 class UnsupportedSessionSchemaVersionError(ValueError, KeyError):
-    """Сессия создана с неподдерживаемой версией state_schema."""
+    """Кейс создан с неподдерживаемой версией state_schema."""
 
     def __str__(self) -> str:
-        # KeyError.__str__ возвращает repr(args[0]) с кавычками; нам нужно
-        # чистое русское сообщение для API/логов/тестов.
+        # KeyError.__str__ возвращает repr(args[0]) в кавычках; для нужного
+        # чистого текстового сообщения для API/логов/тестов.
         return str(self.args[0]) if self.args else ""
 
 
@@ -33,11 +33,10 @@ def _utcnow() -> datetime:
 
 
 class CaseEngine:
-    """Движок сценария поверх БД.
+    """Движок учебной сессии по кейсу.
 
-    Логика сценария остаётся прежней, но состояние больше не живёт в памяти:
-    каждый шаг читает сессию из БД и пишет изменения обратно. Поэтому сессия
-    переживает перезапуск backend, а владение проверяется на уровне API.
+    Хранит прогресс сессии и применяет детерминированные правила (red flags,
+    переходы статусов). Итоговая оценка остаётся за преподавателем.
     """
 
     def __init__(self, db: AsyncSession) -> None:
@@ -50,7 +49,7 @@ class CaseEngine:
             raise KeyError(f"Сессия {session_id!r} не найдена")
         version = data.row.state_schema_version
         if version is None:
-            # Совместимость со старыми/неполными записями: считаем версией 1.
+            # Совместимость с легаси/частичными сессиями: считаем версией 1.
             version = CURRENT_STATE_SCHEMA_VERSION
         if version > CURRENT_STATE_SCHEMA_VERSION:
             raise UnsupportedSessionSchemaVersionError(
@@ -58,7 +57,7 @@ class CaseEngine:
             )
         case = get_case(data.row.case_id)
         if case is None:
-            # Кейс удалён или переименован в контенте: сессия без кейса не имеет смысла.
+            # Кейс удалён или переименован в контенте: сессия уже никому не нужна.
             raise ValueError(f"Кейс {data.row.case_id!r} не найден")
         return data, case
 
@@ -125,7 +124,7 @@ class CaseEngine:
         await self._repo.add_message(
             session_id,
             "patient",
-            "Здравствуйте... мне очень плохо. У меня сильно болит в груди, "
+            "Здравствуйте... Мне очень плохо. У меня сильно болит в груди, "
             "тяжело дышать.",
             now,
         )
@@ -141,10 +140,12 @@ class CaseEngine:
 
         now = _utcnow()
         content = message.content.strip()
+        if not content:
+            raise ValueError("Сообщение не может быть пустым")
         await self._repo.add_message(session_id, "student", content, now)
         await self._detect_red_flags(session_id, data, case, content, source="student_message")
 
-        # Провайдер получает историю вместе с только что добавленным сообщением.
+        # Провайдер получает историю до текущего ответа и контекст кейса.
         history = [ChatMessage(role=m.role, content=m.content) for m in data.messages]
         history.append(ChatMessage(role="student", content=content))
         context = self._build_context(data, case, role="patient")
@@ -182,7 +183,7 @@ class CaseEngine:
             session_id,
             data,
             case,
-            case_action.label + " " + case_action.description,
+            case_action.action_id + " " + case_action.label + " " + case_action.description,
             source="action",
         )
         await self._repo.update_status(session_id, "active", _utcnow())
@@ -199,7 +200,7 @@ class CaseEngine:
             await self._repo.add_message(
                 session_id,
                 "examiner",
-                "Разбор сессии (учебный режим). " + summary,
+                "Черновик сессии (учебный режим). " + summary,
                 _utcnow(),
             )
             await self._repo.update_status(session_id, "debrief", _utcnow())
@@ -214,13 +215,13 @@ class CaseEngine:
             ", ".join(f"{k}: {v}" for k, v in vitals.items()) if isinstance(vitals, dict) else ""
         )
         return (
-            f"Брифинг кейса: {case.title}. "
+            f"Профиль кейса: {case.title}. "
             f"Ситуация: {case.short_description} "
             f"Пациентка: {case.patient_card.get('age')} лет, "
             f"жалоба: {case.patient_card.get('complaint')}. "
-            f"Показатели при поступлении: {vitals_text}. "
-            f"Цели: {goals}. "
-            "Режим: учебная симуляция, не для реальной клинической практики."
+            f"Показатели на поступлении: {vitals_text}. "
+            f"Цель: {goals}. "
+            "Важно: учебная симуляция, не для реальной медицинской практики."
         )
 
     @staticmethod
@@ -248,28 +249,124 @@ class CaseEngine:
         source: str,
     ) -> None:
         lower = text.lower()
+        # Ключевые слова выводятся из trigger/description самих кейсов (content/cases).
+        # Это эвристика для учебной обратной связи, не клиническое решение.
         keyword_map: dict[str, list[str]] = {
-            "rf_chest_pressure": ["грудин", "давящ", "давит", "иррадиа", "левую руку", "в руку"],
-            "rf_dyspnea": ["одыш", "дыш", "не хватает воздуха", "sat", "spo2", "сатурац"],
-            "rf_sweat_nausea": ["пот", "тошнот", "рвот"],
-            "rf_instability": ["давлен", "160/95", "гипертен", "7/10", "сильная боль", "витальн"],
+            # nursing-chest-pain-01
+            "rf_chest_pressure": [
+                "грудин",
+                "давящ",
+                "давит",
+                "жжёт",
+                "жмет",
+                "иррадиа",
+                "левую руку",
+                "в руку",
+            ],
+            "rf_dyspnea": ["одыш", "дыш", "не хватает воздуха", "sat", "spo2", "сатурац", "синеет"],
+            "rf_sweat_nausea": ["пот", "тошно", "рвот", "холодный пот"],
+            "rf_instability": ["давлен", "160/95", "гипертен", "7/10", "сильная боль", "обморок"],
+            # dentistry-syncope
+            "rf_dent_1": [
+                "потеря сознания",
+                "потерял сознание",
+                "потеряла сознание",
+                "обморок",
+                "без сознания",
+            ],
+            "rf_dent_2": [
+                "побледн",
+                "холодный пот",
+                "липкий пот",
+                "слабост",
+                "головокруж",
+                "дурно",
+            ],
+            "rf_dent_3": [
+                "брадикард",
+                "90/60",
+                "давление упал",
+                "низкое давление",
+                "пульс 52",
+                "52 уд",
+            ],
+            "rf_dent_4": [
+                "не приходит в сознание",
+                "не восстанов",
+                "без сознания 1",
+                "не очнулся",
+                "не приходит",
+            ],
+            "rf_dent_5": ["нет дыхания", "не дышит", "нет пульса", "апноэ", "не дыш"],
+            "rf_dent_6": [
+                "резко встал",
+                "резко встать",
+                "встал сразу",
+                "поднялся сразу",
+                "резко поднял",
+            ],
+            # pharmacy-prescription-error
+            "rf_pharm_1": ["аллерг", "пенициллин", "крапивниц", "амоксициллин"],
+            "rf_pharm_2": [
+                "неразборчив",
+                "не указана длительность",
+                "нет длительности",
+                "непонятна доза",
+                "доза не указана",
+                "длительность не указана",
+            ],
+            "rf_pharm_3": ["сыпь", "высыпан", "крапивниц", "реакц"],
+            "rf_pharm_4": ["антикоагулянт", "взаимодейств", "совместим"],
+            "rf_pharm_5": [
+                "отпустите как есть",
+                "просто отпустите",
+                "быстрее отпустите",
+                "отпустите быстрее",
+                "без уточнения отпуст",
+                "отпустить без уточнения",
+            ],
         }
-        action_flag_map: dict[str, list[str]] = {
+        # Маппинг по action_id (надёжнее, чем по label) и по подстроке label.
+        # Ключи объединены по всем кейсам: лишние flag_id отфильтруются по кейсу.
+        action_id_flag_map: dict[str, list[str]] = {
+            # nursing-chest-pain-01
+            "measure_vitals": ["rf_instability", "rf_dyspnea"],
+            "pain_assessment": ["rf_chest_pressure"],
+            "assess_abc": ["rf_dyspnea"],
+            # dentistry-syncope / pharmacy-prescription-error
+            "A1": ["rf_pharm_2"],
+            "A2": ["rf_dent_1", "rf_dent_5", "rf_pharm_1"],
+            "A3": ["rf_pharm_1", "rf_pharm_3", "rf_pharm_4"],
+            "A4": ["rf_pharm_1", "rf_pharm_2", "rf_pharm_4"],
+            "A5": ["rf_dent_3"],
+            "A6": ["rf_dent_4", "rf_dent_5"],
+            "A7": ["rf_dent_2"],
+            "A10": ["rf_pharm_1", "rf_pharm_2", "rf_pharm_5"],
+            "A11": ["rf_dent_2"],
+            "A12": ["rf_dent_6", "rf_pharm_3", "rf_pharm_5"],
+        }
+        action_label_flag_map: dict[str, list[str]] = {
             "измерить витальные показатели": ["rf_instability", "rf_dyspnea"],
             "оценить боль": ["rf_chest_pressure"],
             "оценить abc": ["rf_dyspnea"],
         }
         already = {event.flag_id for event in data.red_flags}
+        action_id = lower.split(" ", 1)[0] if source == "action" else ""
         for flag in case.red_flags:
             if flag.id in already:
                 continue
             keywords = keyword_map.get(flag.id, [flag.trigger.lower()])
             matched = any(keyword in lower for keyword in keywords)
             if not matched and source == "action":
-                for action_label, flag_ids in action_flag_map.items():
-                    if flag.id in flag_ids and action_label in lower:
+                for mapped_action_id, flag_ids in action_id_flag_map.items():
+                    if flag.id in flag_ids and action_id == mapped_action_id.lower():
                         matched = True
                         break
+                if not matched:
+                    for action_label, flag_ids in action_label_flag_map.items():
+                        if flag.id in flag_ids and action_label in lower:
+                            matched = True
+                            break
             if matched:
                 await self._repo.add_red_flag(
                     session_id, flag.id, flag.description, _utcnow(), source

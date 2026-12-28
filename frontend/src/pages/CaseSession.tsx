@@ -523,9 +523,11 @@ export default function CaseSession() {
             <div
               ref={messagesRef}
               className="cs-messages"
+              role="log"
               aria-live="polite"
               aria-label="Лента сообщений"
               aria-relevant="additions"
+              tabIndex={0}
             >
               {session.messages.length === 0 ? (
                 <div className="cs-messages__empty">
@@ -584,7 +586,7 @@ export default function CaseSession() {
                     disabled={isFinished || sending}
                     aria-label="Сообщение пациенту"
                     onKeyDown={(event) => {
-                      if (event.key === "Enter" && !event.shiftKey) {
+                      if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                         event.preventDefault();
                         void submitMessage();
                       }

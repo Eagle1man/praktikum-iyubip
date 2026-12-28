@@ -1,5 +1,7 @@
 # API Inventory (T0.0)
 
+> **Исторический срез T0.0 (2026-12-09). Не источник текущей истины.** После этого среза внедрены auth/RBAC/CSRF, персистентность, `/api/documents/*`, `/api/documentation`, health-поля `llm_status/vision_status/database` и др. Актуальное состояние см. `docs/architecture.md`, `docs/api.md`, `docs/P1_STATUS.md`.
+
 **Статус:** фактическая инвентаризация (as-is)  
 **Дата:** 2026-12-09  
 **Основание ТЗ:** `C:\Users\diorl\AppData\Local\Temp\opencode\uploads\8c8b0e2b-765c-45e8-9849-c5c52babc33f\AGENTS (1).md` (разделы 0, 2.2, 4, 14.2)  

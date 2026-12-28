@@ -169,6 +169,10 @@ check("no silent regenerate", opened.action === "none", opened.action);
 check("no silent regenerate message", opened.text.includes("Сформировать черновики"), opened.text);
 check("dose updated", opened.patch.dose === "0,5", opened.patch.dose);
 
+const openedExplicit = ask("Сформируй", { record: completeRecord(), canAutoGenerate: false });
+check("explicit generate blocked when draft opened", openedExplicit.action === "none", openedExplicit.action);
+check("explicit generate when opened suggests button", openedExplicit.text.includes("Сформировать черновики"), openedExplicit.text);
+
 // 13. Похоже на реальные ФИО — предупреждение и значение не записывается.
 const name = ask("специалист — Иванов Иван, прививка от гриппа учебному пациенту-01 15.01.2026");
 check("full name warning", name.warnings.some((warning) => /ФИО/i.test(warning)), JSON.stringify(name.warnings));
@@ -244,6 +248,15 @@ check("clear required date no generate", clearedDate.action !== "generate", clea
 const specialistName = ask("специалист — врач Иванова, прививка от гриппа учебному пациенту-01 15.01.2026");
 check("specialist name warning", specialistName.warnings.some((warning) => /ФИО/i.test(warning)), JSON.stringify(specialistName.warnings));
 check("specialist name not stored in patch", specialistName.patch.specialist === undefined, specialistName.patch.specialist);
+
+const specialistNameNoSep = ask("прививка 15.01.2026, специалист Иванов Иван Иванович, пациент учебный пациент-01");
+check("specialist full name without separator warning", specialistNameNoSep.warnings.some((warning) => /ФИО/i.test(warning)), JSON.stringify(specialistNameNoSep.warnings));
+check("specialist full name without separator not stored", specialistNameNoSep.patch.specialist === undefined, specialistNameNoSep.patch.specialist);
+
+const patientNameNoSep = ask("Пациент Иванов Иван Иванович, прививка от гриппа 15.01.2026, специалист — фельдшер прививочного кабинета");
+check("patient full name without separator warning", patientNameNoSep.warnings.some((warning) => /ФИО|персональн/i.test(warning)), JSON.stringify(patientNameNoSep.warnings));
+check("patient full name without separator not stored", patientNameNoSep.patch.patient_label === undefined, patientNameNoSep.patch.patient_label);
+check("patient full name blocks ready", patientNameNoSep.ready === false, String(patientNameNoSep.ready));
 
 // 21. Дата с 2-значным годом.
 const shortYear = ask("15.01.26 прививка от гриппа учебный пациент-01, специалист — медсестра");

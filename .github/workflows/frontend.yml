@@ -6,11 +6,17 @@ on:
     paths:
       - "frontend/**"
       - ".github/workflows/frontend.yml"
+      - "scripts/check_chat_intake.mjs"
+      - "scripts/check_workspace_guards.mjs"
+      - "scripts/check_text_encoding.mjs"
   pull_request:
     branches: [main]
     paths:
       - "frontend/**"
       - ".github/workflows/frontend.yml"
+      - "scripts/check_chat_intake.mjs"
+      - "scripts/check_workspace_guards.mjs"
+      - "scripts/check_text_encoding.mjs"
 
 permissions:
   contents: read
@@ -47,6 +53,12 @@ jobs:
 
       - name: Chat assistant rules check
         run: node ../scripts/check_chat_intake.mjs
+
+      - name: Workspace guards check
+        run: node ../scripts/check_workspace_guards.mjs
+
+      - name: Text encoding check
+        run: node ../scripts/check_text_encoding.mjs
 
       - name: Build (demo)
         env:
